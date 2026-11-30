@@ -363,6 +363,7 @@ const RR_FAMILY={thermal:['thermique'],carbon:['carbone'],envelope:['thermique']
 // est retenu d'après sa structure (RSEE → Carbone et Thermique, RSET → Thermique / enveloppe / données générales).
 export function inScope(file,old,xml,tabs=[],lots={}){
   if(!tabs.length) return true;
+  if(xml?.rsenvOnly) return tabs.some(k=>RR_TYPES[k]?.test('RSEE RE2020'));
   if(xml?.re2020){ const t=xml.re2020==='RSEE'?'RSEE RE2020':'RSET RE2020'; return tabs.some(k=>RR_TYPES[k]?.test(t)); }
   return rereadForTabs(file,old,tabs,lots);
 }

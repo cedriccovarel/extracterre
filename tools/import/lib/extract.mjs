@@ -4,6 +4,7 @@ import {nodeFile,readFileRetry} from './runtime.mjs';
 import fs from 'fs';
 import path from 'path';
 import zlib from 'zlib';
+import {execFile} from 'child_process';
 import {createRequire} from 'module';
 import {readFile,makeDocumentRecord,groupItemsIntoLines} from '../../../js/readers.js';
 import {prepareReadDocument} from '../../../js/doc-pipeline.js';
@@ -41,6 +42,16 @@ export async function firstPageText(abs){
 }
 
 // Structure d'un XML : RSET / RSEE RE2020 (balise racine <projet> avec blocs RSET / RSEnv) ou DPE ADEME.
+// v3.6.1 — RSEE XML livré dans une archive ZIP (« Xml_RSEE_….zip ») : liste des .xml de l'archive (outil unzip du Mac), lecture
+// de chacun en mémoire et recherche du bloc <RSEnv>. Rien n'est décompressé sur le disque. Renvoie les noms des XML RSEE trouvés.
+const unzipOut=(args,max=256e6)=>new Promise((res,rej)=>execFile('unzip',args,{timeout:180000,maxBuffer:max,encoding:'buffer'},(e,out)=>e?rej(e):res(out)));
+export async function zipRseeEntries(abs){
+  const list=(await unzipOut(['-Z1',abs],16e6)).toString('utf8').split('\n').map(s=>s.trim()).filter(x=>/\.xml$/i.test(x)&&!/(^|\/)__MACOSX\//.test(x));
+  const found=[];
+  for(const name of list.slice(0,200)){ let b; try{ b=await unzipOut(['-p',abs,name.replace(/([\[\]*?])/g,'\\$1')]); }catch{ continue; }
+    if(/<RSEnv[\s>/]/.test(b.toString('utf8'))) found.push(name); }
+  return found;
+}
 export async function probeXml(abs){
   const t=await readFileRetry(abs,'utf8');
   const head=t.slice(0,4000);
@@ -49,6 +60,8 @@ export async function probeXml(abs){
     if(/<RSEnv[\s>/]/.test(t)) return {re2020:'RSEE',dpe:false};
     if(/<RSET[\s>/]/.test(t)) return {re2020:'RSET',dpe:false};
   }
+  // v3.6.1 — bloc <RSEnv> hors d'une racine <projet> (variantes d'export E+C- « RS2E ») : RSEE quand même (comptage, périmètre Carbone).
+  if(/<RSEnv[\s>/]/.test(t)) return {re2020:null,dpe:false,rsenvOnly:true};
   // v2.25.0 — autres XML connus : entrée ThCEx (<Projet><Calcul_ThE>), dossier de contrôle thermique, index de DCE.
   if(/<Projet[\s>]/.test(head)&&/<Calcul_(ThE|projet)[\s>/]/i.test(t.slice(0,20000))) return {re2020:null,dpe:false,other:'thcex'};
   // v2.36.4 — FDES / PEP configurée (BETie, …) exportée avec le RSEE : composant de l'ACV, rien à lire.

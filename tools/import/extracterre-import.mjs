@@ -254,7 +254,7 @@ async function main(){
   if(excluded.size) console.log(`  Mis de côté après plantages répétés : ${[...excluded].join(', ')}`);
   process.on('SIGINT',()=>{ if(stopping) process.exit(130); stopping=true; console.log('\nArrêt demandé : fin du document en cours, registre enregistré, puis arrêt (relancer reprendra ici).'); });
 
-  const totals={ops:0,opsSkipped:0,files:0,extracted:0,reused:0,ignored:0,review:0,errors:0,missing:0,ai:0,aiProposals:0,outOfScope:0,rseeXml:0};
+  const totals={ops:0,opsSkipped:0,files:0,extracted:0,reused:0,ignored:0,review:0,errors:0,missing:0,ai:0,aiProposals:0,outOfScope:0,rseeXml:0,rseeZip:0};
   const inventory=[], finalRows=[];
   const aiMax=Number(args['max-ia']??cfg.ia?.maxAppels??30);
   const ops=match.found;
@@ -270,10 +270,10 @@ async function main(){
     // v2.39.1 — plantages répétés sur une opération : le service la relance sans OCR, puis la met de côté.
     if(excluded.has(contract)){ STATUS.parOp[contract]={r:'erreurs',exclu:true}; status({operations:{fait:STATUS.operations.fait+1,total:ops.length,courante:''}}); finalRows.push([contract,op.folder,'mis de côté (plantages répétés)',0,0,0,0,0,0,0]); prOps.tick(`${contract} mis de côté`); return; }
     const ocrOp=ocrOn&&!noOcr.has(contract);
-    if(mode==='traitement'&&!args.reextraire&&!rereadTabs.length&&prev?.status==='complet'&&prev.fingerprint===fp&&!(prev.counts?.errors)&&(prev.families||[]).length){ totals.opsSkipped++; prOps.tick(`${contract} inchangé`); STATUS.parOp[contract]={r:'inchangé'}; status({operations:{fait:STATUS.operations.fait+1,total:ops.length,courante:contract}}); finalRows.push([contract,op.folder,'inchangé (sauté)',0,0,0,0,0,0,0,0,0,reg.filesOf(contract).filter(x=>x.isCurrent&&!x.missing&&x.ext==='xml'&&/RSEE/.test(x.importType||x.docType||'')).length]); return; }
+    if(mode==='traitement'&&!args.reextraire&&!rereadTabs.length&&prev?.status==='complet'&&prev.fingerprint===fp&&!(prev.counts?.errors)&&(prev.families||[]).length){ totals.opsSkipped++; prOps.tick(`${contract} inchangé`); STATUS.parOp[contract]={r:'inchangé'}; status({operations:{fait:STATUS.operations.fait+1,total:ops.length,courante:contract}}); { const fl=reg.filesOf(contract).filter(x=>!x.missing), nx=fl.filter(x=>x.isCurrent&&x.ext==='xml'&&/RSEE/.test(x.importType||x.docType||'')).length, nz=fl.filter(x=>x.ext==='zip'&&/RSEE XML dans l’archive/.test(x.reason||'')).length; finalRows.push([contract,op.folder,'inchangé (sauté)',0,0,0,0,0,0,0,0,0,nx,nz,nx+nz>0?'oui':'non']); } return; }
     totals.ops++;
     status({operations:{fait:STATUS.operations.fait,total:ops.length,courante:`${contract} · ${op.folder}`,contratCourant:contract,debutOp:new Date().toISOString()}});
-    const c={files:0,extracted:0,reused:0,ignored:0,review:0,errors:0,missing:0,ai:0,outOfScope:0,rseeXml:0};
+    const c={files:0,extracted:0,reused:0,ignored:0,review:0,errors:0,missing:0,ai:0,outOfScope:0,rseeXml:0,rseeZip:0};
     // v2.29.0 — lots de CCTP hors thèmes des Recherches : non lus (liste transmise par l'appli, option --lots-cctp).
     if(cctpLots.length) for(const f of s.files){ if(f.family!=='cctp'||f.ignoreReason) continue; const d=cctpLotDecision(f.name,cctpLots); if(!d.read) f.ignoreReason=d.reason; }
     const kept=s.files.filter(f=>!f.ignoreReason);
@@ -296,6 +296,9 @@ async function main(){
       const force=(!!args.reextraire&&!reextraitDeja)||(rereadTabs.length>0&&rereadForTabs(f,old,rereadTabs,rereadLots));
       const base={contract,folder:op.folder,relPath:f.relPath,relDir:f.relDir,name:f.name,ext:fileExtension(f.name),family:f.family,size:f.size,mtimeMs:f.mtimeMs,
         firstSeenAt:old?.firstSeenAt||now,missing:false,missingSince:null,decision:Object.keys(dec).length?dec:null};
+      // v3.6.1 — RSEE XML dans une archive ZIP des sous-dossiers thermique / carbone : compté (l'archive reste non lue).
+      if(f.ignoreReason&&fileExtension(f.name)==='zip'&&['thermique','carbone'].includes(f.family)&&f.size<300e6&&extract?.zipRseeEntries){
+        try{ const z=await extract.zipRseeEntries(f.abs); if(z.length){ c.rseeZip++; f.ignoreReason+=` ; RSEE XML dans l’archive : ${z.slice(0,3).join(', ')}`; } }catch{} }
       if(f.ignoreReason||dec.ignore){
         c.ignored++;
         const e={...base,status:'ignoré',reason:dec.ignore?'ignoré dans l’appli':f.ignoreReason,isCurrent:false,sha256:old?.sha256||null,resultFile:null};
@@ -317,7 +320,7 @@ async function main(){
         if(ext==='xml'&&extract) xml=await extract.probeXml(f.abs);
         if(ext==='pdf'&&mode==='dry-run'&&extract) text=await extract.firstPageText(f.abs);
       }catch(err){ text=undefined; }
-      if(xml?.re2020==='RSEE') c.rseeXml++; // v3.6.0 — RSEE au format XML (version courante) compté dans le rapport final
+      if(xml?.re2020==='RSEE'||xml?.rsenvOnly) c.rseeXml++; // v3.6.0 — RSEE au format XML (version courante) compté dans le rapport final
       if(scopeTabs.length&&!inScope(f,old,xml,scopeTabs,rereadLots)){ c.outOfScope++; return; }
       if(xml?.other==='epdc'){ c.ignored++;
         const e={...base,...ver,status:'ignoré',reason:`FDES configurée (${xml.configurator||'configurateur'}) : composant de l’ACV, rien à lire`,docType:null,method:'structure XML',sha256:old?.sha256||null,resultFile:null};
@@ -411,7 +414,7 @@ async function main(){
     }
     for(const k of Object.keys(c)) totals[k]+=c[k];
     if(reread.length&&mode==='traitement') consumeReprocess(decisionsFile,reread);
-    finalRows.push([contract,op.folder,stopping?'interrompu':mode==='dry-run'?'simulé':'traité',c.files,c.extracted,c.reused,c.ignored,c.review,c.errors,c.missing,c.ai,c.outOfScope,c.rseeXml]);
+    finalRows.push([contract,op.folder,stopping?'interrompu':mode==='dry-run'?'simulé':'traité',c.files,c.extracted,c.reused,c.ignored,c.review,c.errors,c.missing,c.ai,c.outOfScope,c.rseeXml,c.rseeZip,c.rseeXml+c.rseeZip>0?'oui':'non']);
     prOps.tick(`${contract} · ${c.files} fichier(s)`); STATUS.parOp[contract]={r:stopping?'interrompu':c.errors?'erreurs':!s.retained.length?'vide':'ok',f:c.files,x:c.extracted,v:c.review,e:c.errors}; status({operations:{fait:STATUS.operations.fait+1,total:ops.length,courante:''},totaux:{...totals}});
   };
   for await (const name of readyFolders()) for(const op of opsByFolder.get(name)||[]){ if(stopping) break; await processOp(op); }
@@ -422,8 +425,8 @@ async function main(){
   prOps.end();
 
   if(mode==='dry-run') writeCsv(path.join(runDir,'simulation.csv'),['contrat','sous-dossier','famille','fichier','extension','taille (octets)','type détecté','méthode','clé de famille','version','rang','courante','statut prévu','motif'],inventory);
-  writeCsv(path.join(runDir,'rapport-final.csv'),['contrat','dossier','résultat','fichiers','extraits','réutilisés','ignorés','à vérifier','erreurs','disparus','appels IA','hors onglets choisis','RSEE XML'],finalRows);
-  const withRsee=finalRows.filter(r=>Number(r[12])>0).length;
+  writeCsv(path.join(runDir,'rapport-final.csv'),['contrat','dossier','résultat','fichiers','extraits','réutilisés','ignorés','à vérifier','erreurs','disparus','appels IA','hors onglets choisis','RSEE XML','ZIP contenant un RSEE XML','RSEE XML présent'],finalRows);
+  const withRsee=finalRows.filter(r=>r[14]==='oui').length;
   console.log(`\nRésultat (${mode})\n  opérations : ${totals.ops}${totals.opsSkipped?` · inchangées sautées : ${totals.opsSkipped}`:''}\n  fichiers : ${totals.files} · extraits : ${totals.extracted} · réutilisés : ${totals.reused} · ignorés : ${totals.ignored} · à vérifier : ${totals.review} · erreurs : ${totals.errors}${totals.missing?` · disparus : ${totals.missing}`:''}${args['with-ai']?`\n  appels IA : ${totals.ai} · propositions : ${totals.aiProposals}`:''}\n  opérations avec un RSEE XML : ${withRsee} / ${finalRows.length}${totals.outOfScope?` · documents hors onglets choisis : ${totals.outOfScope}`:''}\n  rapports : ${runDir}`);
   if(stopping) console.log('  Interrompu : relancez la même commande pour reprendre.');
   status({etat:stopping?'interrompu':'terminé',etape:'terminé',totaux:{...totals},finA:new Date().toISOString()});
