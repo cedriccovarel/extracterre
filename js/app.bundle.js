@@ -1,9 +1,9 @@
-/* ExtracTerre bundled runtime v3.5.1 - compatible file:// and GitHub Pages */
+/* ExtracTerre bundled runtime v3.6.0 - compatible file:// and GitHub Pages */
 (function(){
 'use strict';
 
 /* ---- config.js ---- */
-const APP_VERSION='3.5.1';
+const APP_VERSION='3.6.0';
 const MIN_RETAINED_CONFIDENCE = 0.90;
 const MIN_REVIEW_CONFIDENCE = 0.65;
 const ANALYSIS_MODES = Object.freeze({
@@ -13278,6 +13278,13 @@ const RR_TYPES={
   generic:/^(?:RSET RE2020|RSEE RE2020|RT2012|Étude thermique|Contrat|Livret d'opération|CR de conception|CR environnemental|Choix des exigences|Descriptif du projet|Tableau de surfaces|Notice architecturale \/ pièce écrite architecte|Permis \/ pièce administrative|Questionnaire financier)$/,
 };
 const RR_FAMILY={thermal:['thermique'],carbon:['carbone'],envelope:['thermique'],generic:['thermique'],economics:[],searches:[]};
+// v3.6.0 — analyse limitée à des onglets (nouvelle analyse) : mêmes règles que la relecture ciblée ; un XML RE2020 déjà sondé
+// est retenu d'après sa structure (RSEE → Carbone et Thermique, RSET → Thermique / enveloppe / données générales).
+function inScope(file,old,xml,tabs=[],lots={}){
+  if(!tabs.length) return true;
+  if(xml?.re2020){ const t=xml.re2020==='RSEE'?'RSEE RE2020':'RSET RE2020'; return tabs.some(k=>RR_TYPES[k]?.test(t)); }
+  return rereadForTabs(file,old,tabs,lots);
+}
 function rereadForTabs(file,old,tabs=[],{searchLots=[],envelopeLots=[]}={}){
   const type=String(old?.docType||old?.importType||''), fam=String(file?.family||''), isCctp=fam==='cctp'||type==='CCTP';
   for(const t of tabs){
@@ -13493,11 +13500,11 @@ function ssParseContractPaste(text=''){
   return {contracts,invalid,column:col,owners,ownerColumn:ownerCol};
 }
 async function ss_demandes(dir){ return dir.getDirectoryHandle('demandes',{create:true}); }
-async function ssWriteRequest(dir,contracts,mode='traitement',{ocr=true,cctpLots=[],reread=false,rereadTabs=[],searchLots=[],envelopeLots=[]}={}){
+async function ssWriteRequest(dir,contracts,mode='traitement',{ocr=true,cctpLots=[],reread=false,rereadTabs=[],searchLots=[],envelopeLots=[],scopeTabs=[]}={}){
   const d=new Date(), p=n=>String(n).padStart(2,'0');
   const id=`demande-${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
   const h=await (await ss_demandes(dir)).getFileHandle(`${id}.json`,{create:true}); const w=await h.createWritable();
-  await w.write(JSON.stringify({format:'extracterre-import-request',id,mode,ocr,cctpLots,...(reread?{reextraire:true}:{}),...(!reread&&rereadTabs.length?{relireOnglets:rereadTabs,lotsRecherches:searchLots,lotsEnveloppe:envelopeLots}:{}),contrats:contracts,creeA:d.toISOString()},null,1)); await w.close();
+  await w.write(JSON.stringify({format:'extracterre-import-request',id,mode,ocr,cctpLots,...(reread?{reextraire:true}:{}),...(!reread&&rereadTabs.length?{relireOnglets:rereadTabs,lotsRecherches:searchLots,lotsEnveloppe:envelopeLots}:{}),...(!reread&&!rereadTabs.length&&scopeTabs.length?{onglets:scopeTabs,lotsRecherches:searchLots,lotsEnveloppe:envelopeLots}:{}),contrats:contracts,creeA:d.toISOString()},null,1)); await w.close();
   return id;
 }
 async function ss_json(dir,name){ try{ const f=await (await (await ss_demandes(dir)).getFileHandle(name)).getFile(); return JSON.parse(await f.text()); }catch{ return null; } }
@@ -13511,7 +13518,7 @@ async function ssListRequests(dir){
   for await (const [name,h] of d.entries()){ const m=h.kind==='file'&&name.match(/^(demande-[\w-]+)\.json$/); if(m&&!/\.statut$/.test(m[1])) ids.push(m[1]); }
   const out=[];
   for(const id of ids){ const req=await ss_json(dir,`${id}.json`), st=await ss_json(dir,`${id}.statut.json`); let stop=false; try{ await d.getFileHandle(`${id}.stop`); stop=true; }catch{}
-    out.push({id,contracts:Array.isArray(req?.contrats)?req.contrats.length:0,mode:req?.mode||'traitement',ocr:req?.ocr!==false,reread:!!req?.reextraire,rereadTabs:Array.isArray(req?.relireOnglets)?req.relireOnglets:[],createdAt:req?.creeA||'',status:st||null,stopAsked:stop}); }
+    out.push({id,contracts:Array.isArray(req?.contrats)?req.contrats.length:0,mode:req?.mode||'traitement',ocr:req?.ocr!==false,reread:!!req?.reextraire,rereadTabs:Array.isArray(req?.relireOnglets)?req.relireOnglets:[],scopeTabs:Array.isArray(req?.onglets)?req.onglets:[],createdAt:req?.creeA||'',status:st||null,stopAsked:stop}); }
   return out.sort((a,b)=>String(b.id).localeCompare(String(a.id)));
 }
 async function ssStopRequest(dir,id,{immediat=false}={}){
@@ -17395,6 +17402,10 @@ function ssRenderNew(body){
     <div class="ss-step"><b>2.</b> Export Salesforce « Opérations (détails) » <small>(facultatif, recommandé : ses données et ses bâtiments sont appliqués d’abord, aux seuls contrats de la liste)</small></div>
     <input type="file" data-ss-sfx accept=".xls,.xlsx,.csv">
     <div class="ss-step"><b>3.</b> Analyse des documents <small>(études thermiques et carbone ; lots de CCTP utiles aux Recherches : ${escapeHtml(ssCctpLots().slice(0,12).join(', '))}${ssCctpLots().length>12?'…':''})</small></div>
+    <details class="ss-tabmenu ss-scope" data-ss-scopemenu><summary class="btn light" title="Par défaut tout est analysé ; cocher des onglets limite l’analyse à leurs documents (plus rapide)">Analyser seulement ▾ <b data-ss-scopecount></b></summary>
+      <div class="ss-tabmenu-panel" role="group" aria-label="Onglets à analyser"><p>Analyser seulement les documents liés à (rien de coché = tout analyser) :</p>
+        ${Object.entries(REREAD_TABS).map(([k,l])=>`<label class="chk"><input type="checkbox" data-ss-stab value="${k}"> <span>${escapeHtml(l)}<small>${escapeHtml(SS_RTAB_HINT[k]||'')}</small></span></label>`).join('')}
+        <p class="muted"><small>Les autres documents ne sont pas lus ; une analyse complète ultérieure les lira. Le rapport final compte aussi les opérations ayant un RSEE au format XML.</small></p></div></details>
     <label class="chk ss-ocr"><input type="checkbox" data-ss-ocr checked> OCR des PDF scannés (plus lent : quelques secondes par page)</label>
     <label class="chk ss-ocr" title="À utiliser après une amélioration des lecteurs de documents : les résultats déjà extraits sont remplacés. Beaucoup plus long."><input type="checkbox" data-ss-reread> Relire tous les documents, même déjà analysés (après une mise à jour d’ExtracTerre ; beaucoup plus long)</label>
     <details class="ss-tabmenu" data-ss-tabmenu><summary class="btn light" title="Dossiers déjà analysés : relire seulement les documents utiles à certains onglets ; les autres gardent leur lecture">⟳ Relire par onglet ▾ <b data-ss-tabcount></b></summary>
@@ -17403,7 +17414,7 @@ function ssRenderNew(body){
         <button class="btn primary" type="button" data-ss-launch="relecture" disabled>▶ Relire ces documents</button></div></details>
     <div class="ss-new-actions"><button class="btn light" data-ss-launch="check-only" disabled title="Rapport de correspondance seulement : contrats trouvés, sans dossier, en double">Vérifier la correspondance</button><button class="btn primary" data-ss-launch="traitement" disabled>▶ Lancer l’analyse</button></div>
     <div data-ss-progress></div><div class="ss-queue" data-ss-queue></div></div>`;
-  const ta=body.querySelector('[data-ss-paste]'); ta.value=keep; ta.addEventListener('input',ssPasteInfo); body.querySelectorAll('[data-ss-rtab]').forEach(x=>x.addEventListener('change',ssPasteInfo)); ssPasteInfo();
+  const ta=body.querySelector('[data-ss-paste]'); ta.value=keep; ta.addEventListener('input',ssPasteInfo); body.querySelectorAll('[data-ss-rtab],[data-ss-stab]').forEach(x=>x.addEventListener('change',ssPasteInfo)); ssPasteInfo();
   ssRefreshService(); ssWatchRequest(); ssRenderQueue();
 }
 // v2.28.0 — file des analyses : statut de chaque demande, arrêter / annuler / supprimer, vider l'historique.
@@ -17412,7 +17423,8 @@ function ssRenderNew(body){
 const SS_RTAB_HINT={generic:'études thermiques, notices, contrats, programme, questionnaire financier',thermal:'RSET, RSEE, RT2012, RT Existant, études thermiques, DPE',carbon:'RSEE, RSENV, études carbone / ACV',envelope:'études thermiques et CCTP des lots d’enveloppe (isolation, façades, menuiseries…)',economics:'questionnaire financier, DPGF',searches:'CCTP des lots utiles aux grilles de Recherches'};
 const ssRereadTabs=()=>$$('#sourcesDialog [data-ss-rtab]:checked').map(b=>b.value);
 function ssSearchLots(){ try{ return [...new Set(loadGrids().flatMap(g=>gridCctpLots(g)))]; }catch{ return []; } }
-function ssRereadMenuSync(){ const n=ssRereadTabs().length, b=$('#sourcesDialog [data-ss-tabcount]'); if(b) b.textContent=n?`(${n})`:''; }
+const ssScopeTabs=()=>$$('#sourcesDialog [data-ss-stab]:checked').map(b=>b.value);
+function ssRereadMenuSync(){ const n=ssRereadTabs().length, b=$('#sourcesDialog [data-ss-tabcount]'); if(b) b.textContent=n?`(${n})`:''; const sn=ssScopeTabs(), sb=$('#sourcesDialog [data-ss-scopecount]'); if(sb) sb.textContent=sn.length?`: ${sn.map(t=>REREAD_TABS[t]).join(', ')}`:''; }
 function ssCctpLots(){ try{ return withEnvelopeLots([...new Set(loadGrids().flatMap(g=>gridCctpLots(g)))]); }catch{ return []; } }
 async function ssRenderQueue(){
   const box=$('#sourcesDialog [data-ss-queue]'); if(!box||!ss.dir) return;
@@ -17421,7 +17433,7 @@ async function ssRenderQueue(){
   const label=r=>{ const st=r.status; if(r.stopAsked&&!ssRequestDone(st)) return ['warn','arrêt demandé…']; if(!st) return ['muted','en attente']; return [{terminé:'ok',erreur:'bad',interrompu:'warn',annulé:'muted'}[st.etat]||'warn',st.etat==='en cours'?`en cours · ${st.operations?.fait??0}/${st.operations?.total??'?'}`:st.etat]; };
   const done=list.filter(r=>ssRequestDone(r.status));
   box.innerHTML=`<div class="ss-queue-head"><b>File des analyses</b>${done.length?`<button class="btn light" type="button" data-ss-qclear>Vider l’historique (${done.length})</button>`:''}</div>${list.slice(0,30).map(r=>{ const [cls,txt]=label(r), running=r.status?.etat==='en cours', waiting=!r.status||r.status.etat==='en attente';
-    return `<div class="ss-qrow"><span class="ss-chip ${cls}">${escapeHtml(txt)}</span><span class="ss-qname">${escapeHtml(r.createdAt?new Date(r.createdAt).toLocaleString('fr-FR'):r.id)} · ${r.contracts} contrat(s)${r.mode==='check-only'?' · correspondance':''}${r.ocr?'':' · sans OCR'}${r.reread?' · relecture complète':''}${r.rereadTabs?.length?` · relecture : ${escapeHtml(r.rereadTabs.map(t=>REREAD_TABS[t]||t).join(', '))}`:''}</span>
+    return `<div class="ss-qrow"><span class="ss-chip ${cls}">${escapeHtml(txt)}</span><span class="ss-qname">${escapeHtml(r.createdAt?new Date(r.createdAt).toLocaleString('fr-FR'):r.id)} · ${r.contracts} contrat(s)${r.mode==='check-only'?' · correspondance':''}${r.ocr?'':' · sans OCR'}${r.reread?' · relecture complète':''}${r.scopeTabs?.length?` · seulement : ${escapeHtml(r.scopeTabs.map(t=>REREAD_TABS[t]||t).join(', '))}`:''}${r.rereadTabs?.length?` · relecture : ${escapeHtml(r.rereadTabs.map(t=>REREAD_TABS[t]||t).join(', '))}`:''}</span>
       ${running&&!r.stopAsked?`<button class="btn light" type="button" data-ss-qstop="${escapeHtml(r.id)}" title="Termine le document en cours, enregistre, puis s’arrête">Arrêter</button>`:''}${running&&r.stopAsked?`<button class="btn light" type="button" data-ss-qkill="${escapeHtml(r.id)}">Arrêt immédiat</button>`:''}${waiting&&!r.stopAsked?`<button class="btn light" type="button" data-ss-qstop="${escapeHtml(r.id)}">Annuler</button>`:''}${ssRequestDone(r.status)?`<button class="icon-btn" type="button" data-ss-qdel="${escapeHtml(r.id)}" title="Supprimer de l’historique" aria-label="Supprimer">×</button>`:''}</div>`; }).join('')}`;
 }
 async function ssRefreshService(){
@@ -17471,7 +17483,7 @@ async function ssLaunch(mode){
       toast(`Salesforce : ${res.updated} opération(s) mises à jour${res.created?`, ${res.created} créée(s)`:''} · ${res.values.toLocaleString('fr-FR')} valeur(s).`,'success'); }
     catch(err){ toast(`Export Salesforce non appliqué : ${err?.message||err}`,'error'); } }
   const tabs=relecture?ssRereadTabs():[];
-  const id=await ssWriteRequest(ss.dir,r.contracts,mode,{ocr:!!$('#sourcesDialog [data-ss-ocr]')?.checked,cctpLots:ssCctpLots(),reread:!!$('#sourcesDialog [data-ss-reread]')?.checked&&!relecture,rereadTabs:tabs,searchLots:ssSearchLots(),envelopeLots:[...CCTP_ENVELOPE_LOTS]});
+  const id=await ssWriteRequest(ss.dir,r.contracts,mode,{ocr:!!$('#sourcesDialog [data-ss-ocr]')?.checked,cctpLots:ssCctpLots(),reread:!!$('#sourcesDialog [data-ss-reread]')?.checked&&!relecture,rereadTabs:tabs,searchLots:ssSearchLots(),envelopeLots:[...CCTP_ENVELOPE_LOTS],scopeTabs:relecture?[]:ssScopeTabs()});
   if(relecture) $('#sourcesDialog [data-ss-tabmenu]')?.removeAttribute('open');
   try{ localStorage.setItem(SS_REQ_KEY,id); }catch{}
   toast(`Demande envoyée : ${r.contracts.length} contrat(s).`,'success'); ssWatchRequest();

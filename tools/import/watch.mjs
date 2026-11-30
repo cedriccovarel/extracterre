@@ -107,6 +107,10 @@ function run(req){
     if(r.reextraire!==true&&L(r.relireOnglets).length){ args.push('--relire-onglets',L(r.relireOnglets).join(','));
       if(L(r.lotsRecherches).length) args.push('--lots-recherches',L(r.lotsRecherches).join(','));
       if(L(r.lotsEnveloppe).length) args.push('--lots-enveloppe',L(r.lotsEnveloppe).join(',')); }
+    // v3.6.0 — nouvelle analyse limitée à certains onglets.
+    if(r.reextraire!==true&&!L(r.relireOnglets).length&&L(r.onglets).length){ args.push('--onglets',L(r.onglets).join(','));
+      if(L(r.lotsRecherches).length) args.push('--lots-recherches',L(r.lotsRecherches).join(','));
+      if(L(r.lotsEnveloppe).length) args.push('--lots-enveloppe',L(r.lotsEnveloppe).join(',')); }
     if(Array.isArray(r.cctpLots)&&r.cctpLots.length) args.push('--lots-cctp',r.cctpLots.map(String).join(','));
     const prev=readJson(statut)||{};
     if(prev.sansOcr?.length) args.push('--sans-ocr-contrats',prev.sansOcr.join(','));

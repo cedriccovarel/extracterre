@@ -359,6 +359,13 @@ const RR_TYPES={
   generic:/^(?:RSET RE2020|RSEE RE2020|RT2012|Étude thermique|Contrat|Livret d'opération|CR de conception|CR environnemental|Choix des exigences|Descriptif du projet|Tableau de surfaces|Notice architecturale \/ pièce écrite architecte|Permis \/ pièce administrative|Questionnaire financier)$/,
 };
 const RR_FAMILY={thermal:['thermique'],carbon:['carbone'],envelope:['thermique'],generic:['thermique'],economics:[],searches:[]};
+// v3.6.0 — analyse limitée à des onglets (nouvelle analyse) : mêmes règles que la relecture ciblée ; un XML RE2020 déjà sondé
+// est retenu d'après sa structure (RSEE → Carbone et Thermique, RSET → Thermique / enveloppe / données générales).
+export function inScope(file,old,xml,tabs=[],lots={}){
+  if(!tabs.length) return true;
+  if(xml?.re2020){ const t=xml.re2020==='RSEE'?'RSEE RE2020':'RSET RE2020'; return tabs.some(k=>RR_TYPES[k]?.test(t)); }
+  return rereadForTabs(file,old,tabs,lots);
+}
 export function rereadForTabs(file,old,tabs=[],{searchLots=[],envelopeLots=[]}={}){
   const type=String(old?.docType||old?.importType||''), fam=String(file?.family||''), isCctp=fam==='cctp'||type==='CCTP';
   for(const t of tabs){
