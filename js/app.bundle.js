@@ -1,9 +1,9 @@
-/* ExtracTerre bundled runtime v3.6.1 - compatible file:// and GitHub Pages */
+/* ExtracTerre bundled runtime v3.6.2 - compatible file:// and GitHub Pages */
 (function(){
 'use strict';
 
 /* ---- config.js ---- */
-const APP_VERSION='3.6.1';
+const APP_VERSION='3.6.2';
 const MIN_RETAINED_CONFIDENCE = 0.90;
 const MIN_REVIEW_CONFIDENCE = 0.65;
 const ANALYSIS_MODES = Object.freeze({
@@ -13393,12 +13393,15 @@ async function ss_file(dir,rel){
   for(const p of parts.slice(0,-1)) d=await d.getDirectoryHandle(p);
   return (await d.getFileHandle(parts.at(-1))).getFile();
 }
+const ss_reg={sig:'',r:null};
 async function ssReadRegistry(dir){
   // Dossier encore vide (première utilisation) : registre vide, la première analyse le créera.
   let f; try{ f=await ss_file(dir,'registre.json'); }catch{ return {format:'extracterre-import-registry',version:1,updatedAt:null,files:{},operations:{},empty:true}; }
-  const r=JSON.parse(await f.text());
+  // v3.6.2 — registre (> 150 Mo) relu seulement s'il a changé sur le disque : le relire à chaque passage saturait la mémoire de l'onglet.
+  const sig=`${f.size}|${f.lastModified}`; if(ss_reg.sig===sig&&ss_reg.r) return ss_reg.r;
+  ss_reg.r=null; const r=JSON.parse(await f.text());
   if(r?.format!=='extracterre-import-registry') throw new Error('Ce fichier n’est pas un registre d’import ExtracTerre.');
-  return r;
+  ss_reg.sig=sig; ss_reg.r=r; return r;
 }
 async function ssReadResult(dir,rel){
   const f=await ss_file(dir,rel);
@@ -17541,10 +17544,17 @@ async function ssWatchRequest(){
 // v2.32.0 — chargement au fil de l'eau : dès qu'une opération est analysée, ses résultats remplissent sa tuile (pas de clic).
 // Une seule file de chargement (verrou) ; contrats déjà chargés mémorisés par demande (reprise après rechargement de la page).
 let ssAutoChain=Promise.resolve(), ssAutoRunning=false;
+const SS_AUTO_MAX=30;
 const ssLoadedKey=id=>`extracterre.import.loaded.${id}`;
 function ssAutoLoad(dir,r,{all=false}={}){
   const job=async()=>{
     if(!dir||!r?.status||r.mode==='check-only'||r.status.etat==='en attente') return 0;
+    // v3.6.2 — pas de chargement automatique dans les tuiles pour une analyse limitée à certains onglets ou un lot de plus de
+    // SS_AUTO_MAX contrats (304 opérations chargées d'office saturaient l'onglet Chrome : « Code d'erreur : 5 » à chaque ouverture).
+    // Ces opérations restent disponibles via « Charger » dans Suivi des sources.
+    if((r.status.contrats||[]).length>SS_AUTO_MAX) return 0;
+    if(!Array.isArray(r.scopeTabs)){ const q=(await ssListRequests(dir).catch(()=>[])).find(x=>x.id===r.id); r={...r,scopeTabs:q?.scopeTabs||[]}; }
+    if(r.scopeTabs.length) return 0;
     let loaded; try{ loaded=new Set(JSON.parse(localStorage.getItem(ssLoadedKey(r.id))||'[]')); }catch{ loaded=new Set(); }
     let todo=ssContractsToLoad(r.status,loaded); if(!todo.length) return 0;
     ssAutoRunning=true; let n=0;

@@ -19,12 +19,15 @@ async function ss_file(dir,rel){
   for(const p of parts.slice(0,-1)) d=await d.getDirectoryHandle(p);
   return (await d.getFileHandle(parts.at(-1))).getFile();
 }
+const ss_reg={sig:'',r:null};
 export async function ssReadRegistry(dir){
   // Dossier encore vide (première utilisation) : registre vide, la première analyse le créera.
   let f; try{ f=await ss_file(dir,'registre.json'); }catch{ return {format:'extracterre-import-registry',version:1,updatedAt:null,files:{},operations:{},empty:true}; }
-  const r=JSON.parse(await f.text());
+  // v3.6.2 — registre (> 150 Mo) relu seulement s'il a changé sur le disque : le relire à chaque passage saturait la mémoire de l'onglet.
+  const sig=`${f.size}|${f.lastModified}`; if(ss_reg.sig===sig&&ss_reg.r) return ss_reg.r;
+  ss_reg.r=null; const r=JSON.parse(await f.text());
   if(r?.format!=='extracterre-import-registry') throw new Error('Ce fichier n’est pas un registre d’import ExtracTerre.');
-  return r;
+  ss_reg.sig=sig; ss_reg.r=r; return r;
 }
 export async function ssReadResult(dir,rel){
   const f=await ss_file(dir,rel);

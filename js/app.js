@@ -3964,10 +3964,17 @@ async function ssWatchRequest(){
 // v2.32.0 — chargement au fil de l'eau : dès qu'une opération est analysée, ses résultats remplissent sa tuile (pas de clic).
 // Une seule file de chargement (verrou) ; contrats déjà chargés mémorisés par demande (reprise après rechargement de la page).
 let ssAutoChain=Promise.resolve(), ssAutoRunning=false;
+const SS_AUTO_MAX=30;
 const ssLoadedKey=id=>`extracterre.import.loaded.${id}`;
 function ssAutoLoad(dir,r,{all=false}={}){
   const job=async()=>{
     if(!dir||!r?.status||r.mode==='check-only'||r.status.etat==='en attente') return 0;
+    // v3.6.2 — pas de chargement automatique dans les tuiles pour une analyse limitée à certains onglets ou un lot de plus de
+    // SS_AUTO_MAX contrats (304 opérations chargées d'office saturaient l'onglet Chrome : « Code d'erreur : 5 » à chaque ouverture).
+    // Ces opérations restent disponibles via « Charger » dans Suivi des sources.
+    if((r.status.contrats||[]).length>SS_AUTO_MAX) return 0;
+    if(!Array.isArray(r.scopeTabs)){ const q=(await ssListRequests(dir).catch(()=>[])).find(x=>x.id===r.id); r={...r,scopeTabs:q?.scopeTabs||[]}; }
+    if(r.scopeTabs.length) return 0;
     let loaded; try{ loaded=new Set(JSON.parse(localStorage.getItem(ssLoadedKey(r.id))||'[]')); }catch{ loaded=new Set(); }
     let todo=ssContractsToLoad(r.status,loaded); if(!todo.length) return 0;
     ssAutoRunning=true; let n=0;

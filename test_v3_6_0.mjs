@@ -1,9 +1,9 @@
-// v3.6.0 / v3.6.1 — import massif : « Analyser seulement » (onglets choisis) et comptage des RSEE au format XML. Données fictives.
+// v3.6.0 / v3.6.2 — import massif : « Analyser seulement » (onglets choisis) et comptage des RSEE au format XML. Données fictives.
 import fs from 'fs'; import os from 'os'; import path from 'path'; import {spawn} from 'child_process';
 import {inScope} from './js/import-rules.js';
 import {APP_VERSION} from './js/config.js';
 const fail=(m,x)=>{ console.error('ÉCHEC',m,x??''); process.exit(1); }; const eq=(a,b,m)=>{ if(a!==b) fail(m,`${a} ≠ ${b}`); };
-eq(APP_VERSION,'3.6.1','version');
+eq(APP_VERSION,'3.6.2','version');
 // Règles
 eq(inScope({family:'cctp',name:'CCTP Lot 1.pdf'},null,null,[]),true,'sans onglet : tout');
 eq(inScope({family:'cctp',name:'CCTP Lot 1.pdf'},null,null,['carbon']),false,'CCTP hors Carbone');
@@ -18,7 +18,7 @@ const A=path.join(root,'00002001 - 75 - PARIS - Fictif A'), B=path.join(root,'00
 for(const d of [A,B]){ fs.mkdirSync(path.join(d,'CCTP'),{recursive:true}); fs.writeFileSync(path.join(d,'CCTP','CCTP Lot 1 fictif.txt'),'Lot 1 — texte fictif'); fs.mkdirSync(path.join(d,'Etude thermique'),{recursive:true}); }
 fs.writeFileSync(path.join(A,'Etude thermique','fictif_rsee.xml'),'<?xml version="1.0"?><projet><RSET></RSET><RSEnv></RSEnv></projet>');
 fs.writeFileSync(path.join(B,'Etude thermique','fictif_rset.xml'),'<?xml version="1.0"?><projet><RSET></RSET></projet>');
-// v3.6.1 — B : RSEE XML dans une archive ZIP ; C : XML « RS2E » sans racine <projet>
+// v3.6.2 — B : RSEE XML dans une archive ZIP ; C : XML « RS2E » sans racine <projet>
 { const zt=path.join(tmp,'z'); fs.mkdirSync(zt,{recursive:true}); fs.writeFileSync(path.join(zt,'Export RS2E fictif.xml'),'<?xml version="1.0"?><projet><RSEnv></RSEnv></projet>');
   (await import('child_process')).execFileSync('zip',['-qj',path.join(B,'Etude thermique','Xml_RSEE_fictif.zip'),path.join(zt,'Export RS2E fictif.xml')]); }
 const C=path.join(root,'00002003 - 13 - MARSEILLE - Fictif C'); fs.mkdirSync(path.join(C,'Etude thermique'),{recursive:true});

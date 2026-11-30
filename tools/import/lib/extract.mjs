@@ -42,7 +42,7 @@ export async function firstPageText(abs){
 }
 
 // Structure d'un XML : RSET / RSEE RE2020 (balise racine <projet> avec blocs RSET / RSEnv) ou DPE ADEME.
-// v3.6.1 — RSEE XML livré dans une archive ZIP (« Xml_RSEE_….zip ») : liste des .xml de l'archive (outil unzip du Mac), lecture
+// v3.6.2 — RSEE XML livré dans une archive ZIP (« Xml_RSEE_….zip ») : liste des .xml de l'archive (outil unzip du Mac), lecture
 // de chacun en mémoire et recherche du bloc <RSEnv>. Rien n'est décompressé sur le disque. Renvoie les noms des XML RSEE trouvés.
 const unzipOut=(args,max=256e6)=>new Promise((res,rej)=>execFile('unzip',args,{timeout:180000,maxBuffer:max,encoding:'buffer'},(e,out)=>e?rej(e):res(out)));
 export async function zipRseeEntries(abs){
@@ -60,7 +60,7 @@ export async function probeXml(abs){
     if(/<RSEnv[\s>/]/.test(t)) return {re2020:'RSEE',dpe:false};
     if(/<RSET[\s>/]/.test(t)) return {re2020:'RSET',dpe:false};
   }
-  // v3.6.1 — bloc <RSEnv> hors d'une racine <projet> (variantes d'export E+C- « RS2E ») : RSEE quand même (comptage, périmètre Carbone).
+  // v3.6.2 — bloc <RSEnv> hors d'une racine <projet> (variantes d'export E+C- « RS2E ») : RSEE quand même (comptage, périmètre Carbone).
   if(/<RSEnv[\s>/]/.test(t)) return {re2020:null,dpe:false,rsenvOnly:true};
   // v2.25.0 — autres XML connus : entrée ThCEx (<Projet><Calcul_ThE>), dossier de contrôle thermique, index de DCE.
   if(/<Projet[\s>]/.test(head)&&/<Calcul_(ThE|projet)[\s>/]/i.test(t.slice(0,20000))) return {re2020:null,dpe:false,other:'thcex'};
