@@ -1,9 +1,9 @@
-/* ExtracTerre bundled runtime v3.7.0 - compatible file:// and GitHub Pages */
+/* ExtracTerre bundled runtime v3.7.1 - compatible file:// and GitHub Pages */
 (function(){
 'use strict';
 
 /* ---- config.js ---- */
-const APP_VERSION='3.7.0';
+const APP_VERSION='3.7.1';
 const MIN_RETAINED_CONFIDENCE = 0.90;
 const MIN_REVIEW_CONFIDENCE = 0.65;
 const ANALYSIS_MODES = Object.freeze({
@@ -14061,8 +14061,10 @@ function renderTiles(wrap,{home=false}={}){
   const terms=/[,;]/.test(q)?[...new Set(q.split(/[,;\s]+/).filter(Boolean))]:null;
   const hit=(x,t)=>/^\d+$/.test(t)?contractKey(x.id.contract)===(t.replace(/^0+/,'')||'0'):blob(x).includes(t);
   const found=!q?null:terms?items.filter(x=>terms.some(t=>hit(x,t))):items.filter(x=>blob(x).includes(q));
-  const missing=terms?terms.filter(t=>!items.some(x=>hit(x,t))):[];
+  let missing=terms?terms.filter(t=>!items.some(x=>hit(x,t))):[];
   const arHits=home&&q?arFind(state.homeQuery):[];
+  // v3.7.1 — un contrat retrouvé dans les archives de l'ordinateur n'est pas « non trouvé ».
+  if(arHits.length) missing=missing.filter(t=>!arHits.some(e=>/^\d+$/.test(t)?contractKey(e.contract)===(t.replace(/^0+/,'')||'0'):fold([e.contract,e.code,e.name,e.owner].join(' ')).includes(t)));
   const grouped=!q&&items.some(x=>x.id.owner); const ownerOf=x=>x.id.owner||NO_OWNER;
   if(state.overviewOwner&&!(state.overviewOwner===FAV_GROUP?favs.length:items.some(x=>ownerOf(x)===state.overviewOwner))) state.overviewOwner='';
   const bar=pct=>`<div class="op-progress ${tileTone(pct)}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span style="width:${pct}%"></span></div>`;
@@ -14676,6 +14678,9 @@ function arFind(q){
   const hit=(e,t)=>/^\d+$/.test(t)?contractKey(e.contract)===(t.replace(/^0+/,'')||'0'):fold([e.contract,e.code,e.name,e.owner].join(' ')).includes(t);
   return Object.values(arLocal()).filter(e=>!loaded.has(e.id)&&terms.some(t=>hit(e,t)));
 }
+// v3.7.1 — liste de contrats collée (Suivi des sources) : contrats déjà analysés et rangés dans les archives de l'ordinateur.
+function arByContracts(contracts){ const keys=new Set((contracts||[]).map(contractKey)), loaded=new Set(state.projects.flatMap(p=>[p.id,p.archive?.key].filter(Boolean)));
+  return Object.values(arLocal()).filter(e=>!loaded.has(e.id)&&(keys.has(contractKey(e.contract))||(e.importContract&&keys.has(contractKey(e.importContract))))); }
 async function reopenArchived(ids){
   let ad; try{ ad=await arDir(); }catch(err){ toast(`Dossier de travail inaccessible : ${err?.message||err}`,'error'); return 0; }
   const idx=await arReadIndex(ad), off=importUnloaded(); let n=0;
@@ -17603,6 +17608,11 @@ function ssPasteInfo(){
   const ta=$('#sourcesDialog [data-ss-paste]'); const r=ssParseContractPaste(ta?.value||''); const el=$('#sourcesDialog [data-ss-paste-info]');
   const nOwners=new Set(Object.values(r.owners||{})).size;
   if(el) el.innerHTML=r.contracts.length?`<b>${r.contracts.length}</b> contrat(s) reconnu(s)${nOwners?` · <b>${nOwners}</b> maître(s) d’ouvrage (regroupement des tuiles)`:''}${r.invalid.length?` · <span class="ss-warn">${r.invalid.length} ligne(s) ignorée(s) : ${escapeHtml(r.invalid.slice(0,5).join(', '))}${r.invalid.length>5?'…':''}</span>`:''}`:'Collez la colonne des numéros de contrat (avec ou sans en-tête).';
+  const arch=r.contracts.length?arByContracts(r.contracts):[];
+  if(el&&arch.length){ el.insertAdjacentHTML('beforeend',`<div class="ss-arch"><b>${arch.length}</b> contrat(s) déjà analysé(s) et rangé(s) dans les archives de l’ordinateur : ${escapeHtml(arch.slice(0,8).map(e=>e.contract).join(', '))}${arch.length>8?'…':''}
+      <label><input type="checkbox" data-ss-arskip${ss.arSkip!==false?' checked':''}> les rouvrir depuis les archives sans relancer leur analyse</label> <button type="button" class="btn light" data-ss-arreopen>Rouvrir maintenant</button></div>`);
+    el.querySelector('[data-ss-arskip]').onchange=e=>{ ss.arSkip=e.target.checked; };
+    el.querySelector('[data-ss-arreopen]').onclick=async e=>{ e.target.disabled=true; const n=await reopenArchived(arch.map(x=>x.id)); toast(`${n} opération(s) rouverte(s) depuis les archives.`,'success'); ssPasteInfo(); }; }
   $$('#sourcesDialog [data-ss-launch]').forEach(b=>b.disabled=!r.contracts.length||(b.dataset.ssLaunch==='relecture'&&!ssRereadTabs().length));
   ssRereadMenuSync();
   return r;
@@ -17672,6 +17682,14 @@ async function ssLaunch(mode){
   // v3.0.6 — « Relire par onglet » : traitement normal, mais seuls les documents liés aux onglets cochés sont relus.
   const relecture=mode==='relecture'; if(relecture){ if(!ssRereadTabs().length) return; mode='traitement'; }
   const r=ssPasteInfo(); if(!r.contracts.length) return;
+  // v3.7.1 — contrats déjà analysés et archivés sur l'ordinateur : rouverts depuis l'archive ; en traitement normal (case cochée),
+  // leur analyse n'est pas relancée. Une relecture par onglet les relance quand même (demande explicite).
+  const arch=arByContracts(r.contracts); let skip=new Set();
+  if(arch.length){ const n=await reopenArchived(arch.map(e=>e.id)); if(n) toast(`${n} opération(s) déjà analysée(s) rouverte(s) depuis les archives de l’ordinateur.`,'success');
+    if(mode==='traitement'&&!relecture&&ss.arSkip!==false){ const back=new Set(state.projects.filter(p=>p.archive&&arch.some(e=>e.id===p.archive.key)).map(p=>contractKey(projectIdentity(p).contract||p.importContract)));
+      skip=new Set(arch.map(e=>contractKey(e.contract||e.importContract)).filter(k=>back.has(k))); } }
+  const toAnalyse=r.contracts.filter(c=>!skip.has(contractKey(c)));
+  if(!toAnalyse.length){ toast('Tous les contrats de la liste étaient déjà analysés : rouverts depuis les archives, aucune analyse relancée.','success'); ssPasteInfo(); return; }
   // Une demande à la fois : un double clic ne lance pas deux analyses.
   const cur=ssCurrentRequest(); if(cur){ const st=await ssReadStatus(ss.dir,cur); if(!ssRequestDone(st)&&(st||(await ssListRequests(ss.dir).catch(()=>[])).some(r=>r.id===cur))){ toast('Une analyse est déjà en cours : attendez la fin, ou arrêtez-la dans « File des analyses ».','warn'); return; } }
   $$('#sourcesDialog [data-ss-launch]').forEach(b=>b.disabled=true);
@@ -17697,10 +17715,10 @@ async function ssLaunch(mode){
       toast(`Salesforce : ${res.updated} opération(s) mises à jour${res.created?`, ${res.created} créée(s)`:''} · ${res.values.toLocaleString('fr-FR')} valeur(s).`,'success'); }
     catch(err){ toast(`Export Salesforce non appliqué : ${err?.message||err}`,'error'); } }
   const tabs=relecture?ssRereadTabs():[];
-  const id=await ssWriteRequest(ss.dir,r.contracts,mode,{ocr:!!$('#sourcesDialog [data-ss-ocr]')?.checked,cctpLots:ssCctpLots(),reread:!!$('#sourcesDialog [data-ss-reread]')?.checked&&!relecture,rereadTabs:tabs,searchLots:ssSearchLots(),envelopeLots:[...CCTP_ENVELOPE_LOTS],scopeTabs:relecture?[]:ssScopeTabs()});
+  const id=await ssWriteRequest(ss.dir,toAnalyse,mode,{ocr:!!$('#sourcesDialog [data-ss-ocr]')?.checked,cctpLots:ssCctpLots(),reread:!!$('#sourcesDialog [data-ss-reread]')?.checked&&!relecture,rereadTabs:tabs,searchLots:ssSearchLots(),envelopeLots:[...CCTP_ENVELOPE_LOTS],scopeTabs:relecture?[]:ssScopeTabs()});
   if(relecture) $('#sourcesDialog [data-ss-tabmenu]')?.removeAttribute('open');
   try{ localStorage.setItem(SS_REQ_KEY,id); }catch{}
-  toast(`Demande envoyée : ${r.contracts.length} contrat(s).`,'success'); ssWatchRequest();
+  toast(`Demande envoyée : ${toAnalyse.length} contrat(s)${skip.size?` (${skip.size} déjà analysé(s), rouvert(s) depuis les archives)`:''}.`,'success'); ssWatchRequest();
 }
 // v2.31.0 — suivi visuel : étapes, barre globale (avance aussi document par document), temps écoulé / restant, une case par contrat.
 function ssProgressHtml(id,st){

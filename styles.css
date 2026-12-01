@@ -1583,3 +1583,4 @@ button.sfs-chip:hover{background:#ffeccb}
 .ar-hit small,.box-row small{display:block;opacity:.75}
 .sa-count{font-weight:600}.sa-progress{min-height:1.2em}
 .ux-nav-item.ar-due{color:#b45309;font-weight:600}
+.ss-arch{margin-top:8px;padding:8px 10px;border:1px dashed #c9d2cc;border-radius:8px}.ss-arch label{display:block;margin:4px 0}
