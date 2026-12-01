@@ -1,9 +1,9 @@
-/* ExtracTerre bundled runtime v3.7.1 - compatible file:// and GitHub Pages */
+/* ExtracTerre bundled runtime v3.7.2 - compatible file:// and GitHub Pages */
 (function(){
 'use strict';
 
 /* ---- config.js ---- */
-const APP_VERSION='3.7.1';
+const APP_VERSION='3.7.2';
 const MIN_RETAINED_CONFIDENCE = 0.90;
 const MIN_REVIEW_CONFIDENCE = 0.65;
 const ANALYSIS_MODES = Object.freeze({
@@ -14120,7 +14120,7 @@ function renderTiles(wrap,{home=false}={}){
   wrap.querySelector('[data-tile-selnone]')?.addEventListener('click',()=>{ state.tileSelected.clear(); rerender(); });
   wrap.querySelector('[data-tile-unload]')?.addEventListener('click',()=>unloadSelectedProjects().then(rerender));
   wrap.querySelector('[data-tile-archive]')?.addEventListener('click',()=>archiveSelectedProjects().then(rerender));
-  wrap.querySelectorAll('[data-ar-reopen]').forEach(b=>b.onclick=async()=>{ b.disabled=true; const n=await reopenArchived(b.dataset.arReopen.split(' ')); if(n) toast(`${n} opération(s) rouverte(s) depuis les archives.`,'success'); rerender(); });
+  wrap.querySelectorAll('[data-ar-reopen]').forEach(b=>b.onclick=async()=>{ b.disabled=true; await reopenArchived(b.dataset.arReopen.split(' ')); rerender(); });
   wrap.querySelectorAll('[data-sf-open]').forEach(b=>b.onclick=()=>activateProject(b.dataset.sfOpen));
   wrap.querySelector('.sf-short')?.addEventListener('toggle',e=>{ state.sfShortOpen=e.currentTarget.open; });
   wrap.querySelectorAll('[data-tile-delete]').forEach(b=>b.onclick=()=>deleteProject(b.dataset.tileDelete));
@@ -14308,13 +14308,14 @@ function scheduleWorkspaceCheckpoint(reason='mise à jour',delay=650){
   if(workspaceSaveTimer) clearTimeout(workspaceSaveTimer);
   workspaceSaveTimer=setTimeout(()=>{ workspaceSaveTimer=null; checkpointWorkspace(reason,true); },delay);
 }
-async function checkpointDocument(project,doc){
+async function checkpointDocument(project,doc,{quiet=false}={}){
   if(!persistenceReady||!project||!doc) return null;
   try{
     setLocalSaveUi('Sauvegarde document…');
     const info=await saveDocumentCheckpoint(project.id,doc); doc.persistenceMode=info?.mode||null;
-    await checkpointWorkspace(`document ${doc.name}`,true);
-    if(info?.mode==='compact') toast(`${doc.name} sauvegardé en mode compact (quota local).`,'warn');
+    // v3.7.2 — réouverture depuis les archives (quiet) : liste enregistrée une fois à la fin, pas après chaque document.
+    if(!quiet) await checkpointWorkspace(`document ${doc.name}`,true);
+    // v3.7.2 — « compact » est le mode normal depuis v2.20.7 : plus de message « quota local » à chaque document enregistré.
     if(info?.mode==='results-only') toast(`${doc.name} : résultats sauvegardés, mais l’index texte est trop volumineux pour le quota local.`,'warn');
     return info;
   }catch(err){ console.warn('IndexedDB document checkpoint failed',err); setLocalSaveUi('Sauvegarde partielle'); toast(`Checkpoint local impossible pour ${doc.name} : ${err?.message||err}`,'warn'); return null; }
@@ -14683,16 +14684,23 @@ function arByContracts(contracts){ const keys=new Set((contracts||[]).map(contra
   return Object.values(arLocal()).filter(e=>!loaded.has(e.id)&&(keys.has(contractKey(e.contract))||(e.importContract&&keys.has(contractKey(e.importContract))))); }
 async function reopenArchived(ids){
   let ad; try{ ad=await arDir(); }catch(err){ toast(`Dossier de travail inaccessible : ${err?.message||err}`,'error'); return 0; }
-  const idx=await arReadIndex(ad), off=importUnloaded(); let n=0;
-  for(const id of ids){ const e=idx.items[id]||arLocal()[id]; if(!e) continue;
+  const idx=await arReadIndex(ad), off=importUnloaded(); let n=0, i=0;
+  // Une seule fenêtre de chargement pour toute la liste (au lieu d'un message et d'un affichage par opération).
+  const ui=exportProgress('Chargement depuis les archives');
+  try{
+  for(const id of ids){ const e=idx.items[id]||arLocal()[id]; i++; if(!e) continue;
+    ui.set(`Opération ${i} / ${ids.length}`,(i-1)/ids.length,[e.contract,e.name].filter(Boolean).join(' — '));
     if(state.projects.some(p=>p.archive?.key===id||p.id===id)) continue;
     let file; try{ file=await (await ad.getFileHandle(e.file)).getFile(); }catch{ toast(`Fichier d’archive introuvable : ${e.file}`,'error'); continue; }
-    const got=await importSessionJson(file); if(!got?.length) continue;
+    const got=await importSessionJson(file,{quiet:true,keepTab:false}); if(!got?.length) continue;
     // Le fichier reste la référence : l'opération rouverte n'est réécrite que si elle est modifiée.
     for(const p of got) p.archive={key:id,file:e.file,sig:arFingerprint(p),at:e.at||Date.now()};
     if(e.importContract) off.delete(e.importContract); n++; }
   if(IMPORT_SPACE) setImportUnloaded(off);
-  await checkpointWorkspace('réouverture depuis les archives',true); renderAll(); return n;
+  ui.set('Enregistrement…',1); await checkpointWorkspace('réouverture depuis les archives',true); setHomeMode(true); renderAll();
+  ui.done(`${n} opération(s) rouverte(s)`,'depuis les archives de l’ordinateur');
+  }catch(err){ ui.close(); throw err; }
+  return n;
 }
 function openArchivesDialog(){
   const dlg=$('#archivesDialog'); if(!dlg) return; const sel=new Set();
@@ -14704,7 +14712,7 @@ function openArchivesDialog(){
   $('#archivesSearch').oninput=draw; $('#archivesClose').onclick=()=>dlg.close();
   $('#archivesTrash').onclick=async()=>{ if(!sel.size) return; if(!confirm(`Supprimer ${sel.size} opération(s) archivée(s) ?\nLeurs fichiers sont déplacés dans « ${ARCHIVE_DIR}/corbeille » (récupérables depuis le Finder).`)) return; const n=await arTrash([...sel]); sel.clear(); toast(`${n} opération(s) mise(s) à la corbeille des archives.`,'success'); draw(); };
   $('#archivesSave').onclick=async()=>{ const b=$('#archivesSave'); b.disabled=true; try{ const n=await arSync({ask:true}); toast(n?`${n} opération(s) enregistrée(s) dans les archives.`:'Toutes les opérations ouvertes sont déjà à jour dans les archives.','success'); draw(); } catch(err){ toast(`Enregistrement impossible : ${err?.message||err}`,'error'); } finally { b.disabled=false; } };
-  $('#archivesOpen').onclick=async()=>{ if(!sel.size) return; const b=$('#archivesOpen'); b.disabled=true; try{ const n=await reopenArchived([...sel]); sel.clear(); toast(`${n} opération(s) rouverte(s) depuis les archives.`,'success'); dlg.close(); } finally { b.disabled=false; } };
+  $('#archivesOpen').onclick=async()=>{ if(!sel.size) return; const b=$('#archivesOpen'); b.disabled=true; try{ await reopenArchived([...sel]); sel.clear(); dlg.close(); } finally { b.disabled=false; } };
   draw(); dlg.showModal(); setTimeout(()=>$('#archivesSearch')?.focus(),50);
 }
 // Démarrage : session trop lourde, ou démarrage précédent interrompu → choix avant de charger quoi que ce soit.
@@ -16722,7 +16730,9 @@ async function readSessionFile(file){
   // Pas de liste d'opérations complètes (export sans « workspace ») : fichier lu d'un bloc.
   return JSON.parse(head.join('\n').replace(/^\uFEFF?[^{]*/,''));
 }
-async function importSessionJson(file){
+// v3.7.2 — quiet : réouverture depuis les archives (pas de message ni d'affichage par opération) ; keepTab=false : l'opération va
+// dans l'onglet ouvert, pas dans son onglet d'origine.
+async function importSessionJson(file,{quiet=false,keepTab=true}={}){
   let o; try{ setLocalSaveUi('Import de la session…'); o=await readSessionFile(file); }catch(err){ toast(`Session illisible : ${err?.message||err}`,'error'); setLocalSaveUi('Prêt',lastLocalSaveAt); return []; }
   if(o?.format!=='extracterre-session'||!Array.isArray(o.operations)){ toast('Ce fichier n’est pas une session ExtracTerre.','error'); return []; }
   const date=String(o.exportedAt||'').slice(0,10)||'date inconnue', used=new Set(state.projects.map(p=>p.id)), fresh=()=>createProject(state.projects.length+1).id;
@@ -16731,17 +16741,17 @@ async function importSessionJson(file){
       docs:(op.documents||[]).map((d,i)=>({id:`${op.id||p.id}-doc-${i}`,name:d.name,size:d.size||0,type:d.type||'En attente',status:'missing',file:null,read:null,cachedOccurrences:null})),
       retainedOccurrences:(op.finals||[]).map(f=>({...f,docId:`import-${op.id||p.id}-${f.fileName||''}`,unit:FIELD_MAP[f.field]?.unit||'',removedDocument:true,provenanceNote:`Importé de la session JSON du ${date} (document source non joint).`}))}; });
   // v3.1.0 — session exportée d'un onglet : rangée dans l'onglet du même nom (créé au besoin) ; sinon dans l'onglet ouvert.
-  const intoTab=o.sessionTab?.name?ensureSessionTab(o.sessionTab.name):state.activeSessionTab;
+  const intoTab=keepTab&&o.sessionTab?.name?ensureSessionTab(o.sessionTab.name):state.activeSessionTab;
   for(const p of projects){ if(used.has(p.id)) p.id=fresh(); used.add(p.id); p.expanded=false; p.sessionTab=intoTab||''; }
   if(intoTab) state.activeSessionTab=intoTab;
   restoringWorkspace=true; try{ for(const p of projects) rebuildProjectFromCheckpoints(p); } finally { restoringWorkspace=false; }
   const cur=activeProject(); if(cur&&projectIsEmpty(cur)) state.projects=state.projects.filter(p=>p!==cur);
   state.projects.push(...projects); if(!state.projects.some(p=>p.id===state.activeProjectId)) state.activeProjectId=projects[0]?.id;
-  for(const p of projects) for(const d of p.docs) if(d.status==='ready') await checkpointDocument(p,d);
-  await checkpointWorkspace('import de session',true);
-  setHomeMode(true); renderAll();
+  for(const p of projects) for(const d of p.docs) if(d.status==='ready') await checkpointDocument(p,d,{quiet});
+  if(!quiet){ await checkpointWorkspace('import de session',true);
+  setHomeMode(true); renderAll(); }
   const docs=projects.reduce((n,p)=>n+p.docs.filter(d=>d.status==='ready').length,0);
-  toast(`Session du ${date} importée${intoTab?` dans l’onglet « ${state.sessionTabs.find(t=>t.id===intoTab)?.name} »`:''} : ${projects.length} opération(s)${o.workspace?` · ${docs} document(s) analysé(s)`:' · valeurs retenues et saisies (export sans documents)'}.`,'success');
+  if(!quiet) toast(`Session du ${date} importée${intoTab?` dans l’onglet « ${state.sessionTabs.find(t=>t.id===intoTab)?.name} »`:''} : ${projects.length} opération(s)${o.workspace?` · ${docs} document(s) analysé(s)`:' · valeurs retenues et saisies (export sans documents)'}.`,'success');
   return projects;
 }
 // v2.12.1 — même numéro de contrat sur plusieurs tuiles : signalé une fois par doublon, et sur les tuiles concernées.
@@ -17612,7 +17622,7 @@ function ssPasteInfo(){
   if(el&&arch.length){ el.insertAdjacentHTML('beforeend',`<div class="ss-arch"><b>${arch.length}</b> contrat(s) déjà analysé(s) et rangé(s) dans les archives de l’ordinateur : ${escapeHtml(arch.slice(0,8).map(e=>e.contract).join(', '))}${arch.length>8?'…':''}
       <label><input type="checkbox" data-ss-arskip${ss.arSkip!==false?' checked':''}> les rouvrir depuis les archives sans relancer leur analyse</label> <button type="button" class="btn light" data-ss-arreopen>Rouvrir maintenant</button></div>`);
     el.querySelector('[data-ss-arskip]').onchange=e=>{ ss.arSkip=e.target.checked; };
-    el.querySelector('[data-ss-arreopen]').onclick=async e=>{ e.target.disabled=true; const n=await reopenArchived(arch.map(x=>x.id)); toast(`${n} opération(s) rouverte(s) depuis les archives.`,'success'); ssPasteInfo(); }; }
+    el.querySelector('[data-ss-arreopen]').onclick=async e=>{ e.target.disabled=true; await reopenArchived(arch.map(x=>x.id)); ssPasteInfo(); }; }
   $$('#sourcesDialog [data-ss-launch]').forEach(b=>b.disabled=!r.contracts.length||(b.dataset.ssLaunch==='relecture'&&!ssRereadTabs().length));
   ssRereadMenuSync();
   return r;
