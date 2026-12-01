@@ -1575,3 +1575,11 @@ button.sfs-chip:hover{background:#ffeccb}
 .cell-sf-switch{border:1px solid #c98a1a;background:#fff6e5;color:#7a4b00;border-radius:6px;cursor:pointer;font-size:11px;line-height:1;padding:2px 4px;margin-left:4px}
 .cell-sf-switch.on-doc{border-color:#1d4f91;background:#e9f1fb;color:#1d4f91}
 .cell-sf-switch:focus-visible{outline:2px solid var(--forest,#173e31);outline-offset:1px}
+/* v3.7.0 — archives sur l'ordinateur */
+.ar-search{display:block;width:calc(100% - 44px);margin:0 22px 10px;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line,#d0d7de);border-radius:8px;font:inherit}
+.ar-hits{margin:10px 0;padding:10px 12px;border:1px dashed var(--line,#c9d2cc);border-radius:10px;background:var(--panel,#f7faf8)}
+.ar-hits p{margin:0 0 6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.ar-hit{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:5px 0;border-top:1px solid var(--line,#e3e8e5)}
+.ar-hit small,.box-row small{display:block;opacity:.75}
+.sa-count{font-weight:600}.sa-progress{min-height:1.2em}
+.ux-nav-item.ar-due{color:#b45309;font-weight:600}

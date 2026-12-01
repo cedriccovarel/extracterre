@@ -150,6 +150,7 @@ function hydrateDocMeta(meta={}){
   return {...meta,file:null,read:null,cachedOccurrences:null,status:meta.status||'missing'};
 }
 
+export function serializeProjectMeta(project={}){ return serializeProject(project); }
 function serializeProject(project={}){
   return {
     id:project.id,
@@ -203,6 +204,8 @@ function serializeProject(project={}){
     sfPerimeterOff:!!project.sfPerimeterOff,
     importFolder:project.importFolder||'',
     importSyncedAt:project.importSyncedAt||null,
+    // v3.7.0 — fichier d'archive sur l'ordinateur (clé de l'index, nom du fichier, empreinte au dernier enregistrement).
+    archive:safeJsonClone(project.archive,null),
     expanded:project.expanded!==false
   };
 }
@@ -351,6 +354,48 @@ export async function loadDocumentReads(docs){
     let n=0; todo.forEach((d,i)=>{ const s=readSlots.get(d); if(!s||s.loaded) return; s.raw=recs[i]?.read||null; s.value=null; s.loaded=true; s.stored=!!recs[i]?.read; n++; });
     return n;
   } finally { db.close(); }
+}
+// v3.7.0 — liste enregistrée des opérations (métadonnées seules, aucun document chargé) : choix au démarrage de ce qui reste
+// chargé quand la session est trop lourde pour l'onglet (« Code d'erreur : 5 »).
+export async function peekWorkspace(){
+  const db=await openDb();
+  try{ const tx=db.transaction(WORKSPACE_STORE,'readonly'), done=transactionDone(tx); const r=await requestPromise(tx.objectStore(WORKSPACE_STORE).get(WORKSPACE_KEY)); await done;
+    return r&&r.schema===SNAPSHOT_SCHEMA&&Array.isArray(r.projects)?r:null; }
+  finally{ db.close(); }
+}
+// v3.7.0 — archive depuis la base, sans charger la session : chaque opération est reconstituée seule (documents, occurrences,
+// texte), confiée à write(project) (fichier sur le disque), puis retirée de la base par paquets (documents + liste enregistrée
+// dans une même transaction). Le fichier est toujours écrit avant la suppression : une interruption ne perd rien (l'opération
+// reste dans la base et sera réécrite au même nom).
+export async function archiveStoredProjects(ids,write,{onProgress=null,batch=10}={}){
+  const todo=[...new Set(ids)]; let done=0, archived=[];
+  const db=await openDb();
+  try{
+    for(let i=0;i<todo.length;i+=batch){
+      const ws=await (async()=>{ const tx=db.transaction(WORKSPACE_STORE,'readonly'), d=transactionDone(tx); const r=await requestPromise(tx.objectStore(WORKSPACE_STORE).get(WORKSPACE_KEY)); await d; return r; })();
+      if(!ws||!Array.isArray(ws.projects)) break;
+      const byId=new Map(ws.projects.map(p=>[p.id,p])), gone=[];
+      for(const id of todo.slice(i,i+batch)){
+        const raw=byId.get(id); if(!raw){ done++; continue; }
+        const docIds=(raw.docs||[]).map(m=>m.id).filter(Boolean);
+        const saved=await getDocumentRecords(db,docIds);
+        const reads=new Map(); { const tx=db.transaction(READ_STORE,'readonly'), st=tx.objectStore(READ_STORE), d=transactionDone(tx);
+          await Promise.all(docIds.map(k=>requestPromise(st.get(k)).then(r=>{ if(r) reads.set(k,r.read); }))); await d; }
+        const project=hydrateProjectFull({...raw,docs:(raw.docs||[]).map(meta=>{ const r=meta.persistedAnalysis?saved.get(meta.id):null;
+          return r?{...meta,analysis:{...r,read:r.read||reads.get(meta.id)||null}}:{...meta,analysis:null}; })});
+        // Document jamais analysé (fichier en attente, sans enregistrement) : gardé avec son état d'origine.
+        project.docs.forEach((d,k)=>{ const m=raw.docs[k]; if(m&&!m.persistedAnalysis&&m.status) d.status=m.status; });
+        saved.clear(); reads.clear();
+        await write(project,raw); gone.push(raw); archived.push(id); done++; onProgress?.(done,todo.length,raw);
+      }
+      if(gone.length){ const ids2=new Set(gone.map(p=>p.id));
+        const tx=db.transaction([WORKSPACE_STORE,DOCUMENT_STORE,READ_STORE],'readwrite'), d=transactionDone(tx);
+        for(const p of gone) for(const m of p.docs||[]) if(m.id){ tx.objectStore(DOCUMENT_STORE).delete(m.id); tx.objectStore(READ_STORE).delete(m.id); }
+        tx.objectStore(WORKSPACE_STORE).put({...ws,projects:ws.projects.filter(p=>!ids2.has(p.id)),activeProjectId:ids2.has(ws.activeProjectId)?null:ws.activeProjectId,savedAt:Date.now()});
+        await d; }
+    }
+  } finally { db.close(); }
+  return archived;
 }
 export async function loadWorkspaceSnapshot(onProgress=null){
   const db=await openDb();

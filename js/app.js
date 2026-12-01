@@ -27,7 +27,7 @@ import {getLlmConfig,saveLlmConfig,setLlmDirectKey,llmHasDirectKey,llmConsentGiv
 import {REREAD_TABS} from './import-rules.js';
 import {CCTP_ENVELOPE_LOTS,gridCctpLots,withEnvelopeLots,normalizeGrid,runSearchGrid,searchCellValue,SECURITY_GRID,SEARCH_KINDS,SEARCH_ABSENCE,SEARCH_STATUS,keywordPrompt,gridPrompt,parseLlmObject,ASHTON_CHECKS,hasAshtonCheck} from './recherches.js';
 import {initializeImprovementPatches,getImprovementPatches,importImprovementPatchFile,removeLocalImprovementPatch} from './patches.js';
-import {saveWorkspaceSnapshot,loadWorkspaceSnapshot,saveDocumentCheckpoint,loadDocumentReads,unloadDocumentRead,docReadLoaded,serializeProjectFull,serializeProjectFullParts,hydrateProjectFull,deleteDocumentCheckpoint,clearWorkspaceSnapshot,getWorkspaceStorageInfo,requestPersistentStorage} from './persistence.js';
+import {saveWorkspaceSnapshot,loadWorkspaceSnapshot,peekWorkspace,serializeProjectMeta,archiveStoredProjects,saveDocumentCheckpoint,loadDocumentReads,unloadDocumentRead,docReadLoaded,serializeProjectFull,serializeProjectFullParts,hydrateProjectFull,deleteDocumentCheckpoint,clearWorkspaceSnapshot,getWorkspaceStorageInfo,requestPersistentStorage} from './persistence.js';
 import {recordLearningEvent,flushLearningJournal,getLearningJournalOverview,getRemoteJournalConfig,saveRemoteJournalConfig,clearRemoteJournalConfig,testRemoteJournalConnection,downloadLearningImprovementPack,pullRemoteLearningMemoryEvents} from './journal.js';
 import {initializeLearningMemory,reinforceLearningLocation,penalizeLearningLocation,importRemoteLearningEvents,listLearningProfiles,getLearningMemoryStats,setLearningProfileEnabled,clearLearningMemory} from './learning-memory.js';
 import {CLOUD_MODES,getCloudConfig,saveCloudConfig,resetCloudConfig,cloudConfigured,getCloudSession,cloudSignIn,cloudSignOut,getExecutionMode,setExecutionMode,shouldUseCloudForFile,cloudReasonForFile,analyzePdfInCloud,invokeLlmCloudFunction} from './cloud.js';
@@ -437,6 +437,7 @@ function renderTiles(wrap,{home=false}={}){
   const hit=(x,t)=>/^\d+$/.test(t)?contractKey(x.id.contract)===(t.replace(/^0+/,'')||'0'):blob(x).includes(t);
   const found=!q?null:terms?items.filter(x=>terms.some(t=>hit(x,t))):items.filter(x=>blob(x).includes(q));
   const missing=terms?terms.filter(t=>!items.some(x=>hit(x,t))):[];
+  const arHits=home&&q?arFind(state.homeQuery):[];
   const grouped=!q&&items.some(x=>x.id.owner); const ownerOf=x=>x.id.owner||NO_OWNER;
   if(state.overviewOwner&&!(state.overviewOwner===FAV_GROUP?favs.length:items.some(x=>ownerOf(x)===state.overviewOwner))) state.overviewOwner='';
   const bar=pct=>`<div class="op-progress ${tileTone(pct)}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span style="width:${pct}%"></span></div>`;
@@ -471,7 +472,7 @@ function renderTiles(wrap,{home=false}={}){
     <button type="button" class="op-tile action" data-home-act="sfx"><span class="op-tile-plus" aria-hidden="true">☁</span><strong>Export Salesforce</strong><span class="op-tile-meta">Évaluations « Opérations (détails) » : données techniques par bâtiment</span></button>
     <label class="op-tile action" for="homeImport"><span class="op-tile-plus" aria-hidden="true">⇪</span><strong>Importer un Excel</strong><span class="op-tile-meta">Classeur listant plusieurs opérations</span></label>`:'';
   if(home&&!items.length) sub=state.activeSessionTab?'Aucune opération dans cet onglet : créez-en ici, ou depuis « Toutes » cochez des opérations (☑ Sélectionner) puis « Ranger dans l’onglet… »':'Aucune opération pour le moment';
-  wrap.innerHTML=`<div class="result-overview">${sessionTabsHtml()}<div class="result-overview-intro"><div>${grouped&&state.overviewOwner?'<button type="button" class="op-back" data-tile-back>← Tous les maîtres d’ouvrage</button>':''}<h3>${escapeHtml(home&&!(grouped&&state.overviewOwner)?(activeSessionTabName()||'Opérations'):title)}</h3><p>${escapeHtml(sub)}${items.length?' · cliquez sur une tuile pour l’ouvrir':''}</p></div>${home&&items.length?`<input type="search" class="op-search" data-home-search placeholder="Rechercher une opération (contrat, nom, code, MOA) ou coller une liste de contrats" aria-label="Rechercher une opération ou coller une liste de numéros de contrat" value="${escapeHtml(state.homeQuery||'')}">`:''}${sortCtl}${shown?`<span class="badge doc">${shown} opération(s)</span>`:''}${items.length?'<button type="button" class="btn light" data-synth-open title="Une ligne par opération : données cruciales manquantes, valeurs inhabituelles, géolocalisation">▦ Tableau de synthèse</button>':''}${items.length?`<button type="button" class="btn light op-select-toggle" data-tile-select>${sel?'Terminer la sélection':'☑ Sélectionner'}</button>`:''}</div>${sel?`<div class="op-select-bar"><b>${state.tileSelected.size} opération(s) sélectionnée(s)</b>${visibleIds.length?`<button type="button" class="btn light" data-tile-selall>Tout sélectionner (${visibleIds.length} affichée(s))</button>`:'<span class="op-select-hint">Ouvrez un maître d’ouvrage ou faites une recherche pour cocher les opérations.</span>'}${state.tileSelected.size?`<button type="button" class="btn light" data-tile-selnone>Tout décocher</button><select class="op-sort" data-tile-move aria-label="Ranger la sélection dans un onglet"><option value="">Ranger dans l’onglet…</option>${state.sessionTabs.map(t=>`<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}</option>`).join('')}<option value="__new">＋ Nouvel onglet…</option>${state.sessionTabs.length?'<option value="__none">Aucun onglet (seulement « Toutes »)</option>':''}</select><button type="button" class="btn primary danger-fill" data-tile-unload>Décharger la sélection</button>`:''}</div>`:''}${sfStatsHtml()}${missing.length?`<p class="op-missing">Non trouvé(s) (${missing.length}) : ${escapeHtml(missing.join(', '))}</p>`:''}<div class="op-tiles">${body||(q?'<p class="op-none">Aucune opération ne correspond à cette recherche.</p>':'')}${actions}</div></div>`;
+  wrap.innerHTML=`<div class="result-overview">${sessionTabsHtml()}<div class="result-overview-intro"><div>${grouped&&state.overviewOwner?'<button type="button" class="op-back" data-tile-back>← Tous les maîtres d’ouvrage</button>':''}<h3>${escapeHtml(home&&!(grouped&&state.overviewOwner)?(activeSessionTabName()||'Opérations'):title)}</h3><p>${escapeHtml(sub)}${items.length?' · cliquez sur une tuile pour l’ouvrir':''}</p></div>${home&&items.length?`<input type="search" class="op-search" data-home-search placeholder="Rechercher une opération (contrat, nom, code, MOA) ou coller une liste de contrats" aria-label="Rechercher une opération ou coller une liste de numéros de contrat" value="${escapeHtml(state.homeQuery||'')}">`:''}${sortCtl}${shown?`<span class="badge doc">${shown} opération(s)</span>`:''}${items.length?'<button type="button" class="btn light" data-synth-open title="Une ligne par opération : données cruciales manquantes, valeurs inhabituelles, géolocalisation">▦ Tableau de synthèse</button>':''}${items.length?`<button type="button" class="btn light op-select-toggle" data-tile-select>${sel?'Terminer la sélection':'☑ Sélectionner'}</button>`:''}</div>${sel?`<div class="op-select-bar"><b>${state.tileSelected.size} opération(s) sélectionnée(s)</b>${visibleIds.length?`<button type="button" class="btn light" data-tile-selall>Tout sélectionner (${visibleIds.length} affichée(s))</button>`:'<span class="op-select-hint">Ouvrez un maître d’ouvrage ou faites une recherche pour cocher les opérations.</span>'}${state.tileSelected.size?`<button type="button" class="btn light" data-tile-selnone>Tout décocher</button><select class="op-sort" data-tile-move aria-label="Ranger la sélection dans un onglet"><option value="">Ranger dans l’onglet…</option>${state.sessionTabs.map(t=>`<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}</option>`).join('')}<option value="__new">＋ Nouvel onglet…</option>${state.sessionTabs.length?'<option value="__none">Aucun onglet (seulement « Toutes »)</option>':''}</select><button type="button" class="btn light" data-tile-archive title="Écrire sur l’ordinateur (dossier de travail / archives) puis retirer de Chrome">Archiver la sélection</button><button type="button" class="btn primary danger-fill" data-tile-unload>Décharger la sélection</button>`:''}</div>`:''}${sfStatsHtml()}${missing.length?`<p class="op-missing">Non trouvé(s) (${missing.length}) : ${escapeHtml(missing.join(', '))}</p>`:''}${arHits.length?`<div class="ar-hits"><p><b>Dans les archives de l’ordinateur (${arHits.length})</b>${arHits.length>1?` <button type="button" class="btn light" data-ar-reopen="${escapeHtml(arHits.slice(0,50).map(e=>e.id).join(' '))}">Rouvrir ${Math.min(arHits.length,50)}</button>`:''}</p>${arHits.slice(0,20).map(e=>`<div class="ar-hit"><span><b>${escapeHtml(e.contract||'—')}</b> ${escapeHtml(e.name||'')}<small>${escapeHtml([e.code,e.owner].filter(Boolean).join(' · '))}</small></span><button type="button" class="btn primary" data-ar-reopen="${escapeHtml(e.id)}">Rouvrir</button></div>`).join('')}${arHits.length>20?`<small>${arHits.length-20} autre(s) : précisez la recherche ou utilisez « Archives ».</small>`:''}</div>`:''}<div class="op-tiles">${body||(q?'<p class="op-none">Aucune opération ne correspond à cette recherche.</p>':'')}${actions}</div></div>`;
   wireSessionTabs(wrap,rerender);
   const search=wrap.querySelector('[data-home-search]');
   if(search){ search.oninput=()=>{ state.homeQuery=search.value; rerender(); const s=wrap.querySelector('[data-home-search]'); s.focus(); s.setSelectionRange(s.value.length,s.value.length); }; search.onkeydown=e=>{ if(e.key==='Escape'&&search.value){ search.value=''; search.oninput(); } };
@@ -491,6 +492,8 @@ function renderTiles(wrap,{home=false}={}){
   wrap.querySelector('[data-tile-selall]')?.addEventListener('click',()=>{ visibleIds.forEach(id=>state.tileSelected.add(id)); rerender(); });
   wrap.querySelector('[data-tile-selnone]')?.addEventListener('click',()=>{ state.tileSelected.clear(); rerender(); });
   wrap.querySelector('[data-tile-unload]')?.addEventListener('click',()=>unloadSelectedProjects().then(rerender));
+  wrap.querySelector('[data-tile-archive]')?.addEventListener('click',()=>archiveSelectedProjects().then(rerender));
+  wrap.querySelectorAll('[data-ar-reopen]').forEach(b=>b.onclick=async()=>{ b.disabled=true; const n=await reopenArchived(b.dataset.arReopen.split(' ')); if(n) toast(`${n} opération(s) rouverte(s) depuis les archives.`,'success'); rerender(); });
   wrap.querySelectorAll('[data-sf-open]').forEach(b=>b.onclick=()=>activateProject(b.dataset.sfOpen));
   wrap.querySelector('.sf-short')?.addEventListener('toggle',e=>{ state.sfShortOpen=e.currentTarget.open; });
   wrap.querySelectorAll('[data-tile-delete]').forEach(b=>b.onclick=()=>deleteProject(b.dataset.tileDelete));
@@ -670,7 +673,7 @@ function workspacePayload(){ for(const p of state.projects) refreshTileCache(p);
 function checkpointWorkspace(reason='mise à jour',silent=true){
   if(!persistenceReady||restoringWorkspace) return Promise.resolve(null);
   const payload=workspacePayload(); setLocalSaveUi('Sauvegarde…');
-  workspaceSaveChain=workspaceSaveChain.catch(()=>null).then(()=>saveWorkspaceSnapshot(payload)).then(info=>{ lastLocalSaveAt=info?.savedAt||Date.now(); setLocalSaveUi('Sauvegardé',lastLocalSaveAt); refreshLocalStorageInfo(); return info; }).catch(err=>{ console.warn('IndexedDB workspace save failed',err); setLocalSaveUi('Sauvegarde indisponible'); if(!silent) toast(`Sauvegarde locale impossible : ${err?.message||err}`,'warn'); return null; });
+  workspaceSaveChain=workspaceSaveChain.catch(()=>null).then(()=>saveWorkspaceSnapshot(payload)).then(info=>{ lastLocalSaveAt=info?.savedAt||Date.now(); setLocalSaveUi('Sauvegardé',lastLocalSaveAt); refreshLocalStorageInfo(); if(!arSyncing) arScheduleSync(); return info; }).catch(err=>{ console.warn('IndexedDB workspace save failed',err); setLocalSaveUi('Sauvegarde indisponible'); if(!silent) toast(`Sauvegarde locale impossible : ${err?.message||err}`,'warn'); return null; });
   return workspaceSaveChain;
 }
 function scheduleWorkspaceCheckpoint(reason='mise à jour',delay=650){
@@ -931,7 +934,8 @@ function activateProject(id){ const p=state.projects.find(x=>x.id===id); if(!p)r
 function toggleProject(id){ const p=state.projects.find(x=>x.id===id); if(!p)return; p.expanded=!p.expanded; renderSummary(); scheduleWorkspaceCheckpoint('affichage projet'); }
 async function deleteProject(id){ const p=state.projects.find(x=>x.id===id); if(!p)return; const title=projectTitle(p); const docs=(p.docs||[]).length;
   if(!confirm(`Supprimer le projet « ${title} » de la liste ?${docs?`\n${docs} document(s) et leurs analyses seront retirés de la session.`:''}\nLe journal d’amélioration et les règles de sources sont conservés.`)) return;
-  await removeProject(p); renderAll(); toast(`Projet « ${title} » supprimé.`,'success'); scheduleWorkspaceCheckpoint('suppression projet',80); }
+  if(p.archive?.file) await arTrash([p.archive.key||p.id]);
+  await removeProject(p); renderAll(); toast(`Projet « ${title} » supprimé${p.archive?.file?' (son fichier d’archive est dans « archives/corbeille »)':''}.`,'success'); scheduleWorkspaceCheckpoint('suppression projet',80); }
 
 // v2.24.6 — décharge plusieurs opérations de l'espace ouvert (documents et analyses retirés de cet espace seulement ; Box, registre
 // et résultats de l'import massif intacts). Espace import : les contrats déchargés ne reviennent pas avec « Charger toutes les opérations ».
@@ -953,6 +957,160 @@ async function removeProject(p){ const id=p.id;
   const i=state.projects.findIndex(x=>x.id===id); if(i<0) return; state.projects.splice(i,1);
   if(!state.projects.length) state.projects.push(createProject(1));
   if(state.activeProjectId===id){ state.activeProjectId=(state.projects[Math.min(i,state.projects.length-1)]||state.projects[0]).id; if(state.projects.length>1) state.resultWorkspaceMode='overview'; const np=activeProject(); if(!np.result) rebuildProjectFromCheckpoints(np); syncProjectInput(); } }
+// ---------- v3.7.0 — archives sur l'ordinateur (dossier de travail / archives) ----------
+// Une opération archivée est écrite dans un fichier (même format qu'un export de session : « Importer une session » et TotalRecoll
+// le lisent), puis retirée de Chrome. La recherche de l'accueil retrouve les opérations archivées (index gardé dans le navigateur)
+// et « Rouvrir » recharge l'opération seule depuis le fichier. Au démarrage, une session trop lourde (ou un démarrage précédent
+// interrompu : « Code d'erreur : 5 ») propose d'archiver avant de charger.
+const ARCHIVE_DIR='archives', ARCHIVE_INDEX='index.json', STARTUP_MAX=200, AR_SPACE=IMPORT_SPACE?'import':'session';
+const AR_BOOT_KEY=`extracterre.boot.${AR_SPACE}`, AR_INDEX_KEY=`extracterre.archives.${AR_SPACE}`;
+const arSlug=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^\w\- ]+/g,' ').replace(/\s+/g,' ').trim().slice(0,60);
+function arLocal(){ try{ return JSON.parse(localStorage.getItem(AR_INDEX_KEY)||'{}')||{}; }catch{ return {}; } }
+function arSetLocal(items){ try{ localStorage.setItem(AR_INDEX_KEY,JSON.stringify(items)); }catch(e){ console.warn('Index des archives non gardé dans le navigateur',e); } }
+async function arDir(){
+  let dir=ss.dir||await ssSavedWorkDir();
+  if(dir&&!(await ssEnsure(dir,'readwrite'))) dir=null;
+  if(!dir){ toast('Choisissez le dossier de travail (ExtracTerre-import) : les archives y sont rangées dans « archives ».','info'); dir=await ssPickWorkDir(); }
+  if(!ss.dir) ss.dir=dir;
+  return dir.getDirectoryHandle(ARCHIVE_DIR,{create:true});
+}
+async function arReadIndex(ad){ let items={}; try{ const o=JSON.parse(await (await (await ad.getFileHandle(ARCHIVE_INDEX)).getFile()).text()); items=o?.items||{}; }catch{} return {format:'extracterre-archives',items}; }
+async function arWriteIndex(ad,idx){ const w=await (await ad.getFileHandle(ARCHIVE_INDEX,{create:true})).createWritable(); await w.write(JSON.stringify(idx)); await w.close(); arSetLocal(idx.items); }
+function arIdentity(p){ const a=p.tileCache?.identity||{}, b=projectIdentity(p); const o={...a}; for(const [k,v] of Object.entries(b)) if(v) o[k]=v; return o; }
+// Empreinte d'une opération (données saisies et analysées, sans les caches recalculés à l'ouverture) : une opération rouverte
+// puis rangée sans modification n'est pas réécrite.
+function arFingerprint(p){
+  const m=serializeProjectMeta(p); for(const k of ['tileCache','searchCache','geocodes','lastOpenedAt','expanded','archive','label']) delete m[k];
+  m.docs=(p.docs||[]).map(d=>[d.id,d.name,d.status,d.analysisCachedAt||0,Array.isArray(d.cachedOccurrences)?d.cachedOccurrences.length:-1,d.type||'']);
+  const t=JSON.stringify(m); let h=2166136261; for(let i=0;i<t.length;i++){ h^=t.charCodeAt(i); h=Math.imul(h,16777619); } return (h>>>0).toString(36)+'.'+t.length;
+}
+async function arWriteProject(ad,p,{tabName=''}={}){
+  const id=arIdentity(p), key=p.archive?.key||p.id, file=p.archive?.file||`${arSlug(id.contract)||'sans contrat'} - ${arSlug(id.name||projectTitle(p))||'operation'} - ${arSlug(key)}.json`, sig=arFingerprint(p);
+  const w=await (await ad.getFileHandle(file,{create:true})).createWritable();
+  try{
+    const h=JSON.stringify({format:'extracterre-session',schema:1,appVersion:APP_VERSION,exportedAt:new Date().toISOString(),archive:true,...(tabName?{sessionTab:{name:tabName}}:{}),grids:[],operations:[]},null,1);
+    await w.write(h.slice(0,h.lastIndexOf('}')).replace(/\s+$/,'')+',\n "workspaceFormat": "lines-v1",\n "workspace": {"projects": [\n');
+    const keep=p.id===state.activeProjectId;
+    for(const part of serializeProjectFullParts(p,{before:async d=>{ if(!docReadLoaded(d)) await loadDocumentReads([d]); },after:d=>{ if(!keep) unloadDocumentRead(d); }})) await w.write(typeof part==='string'?part:await part);
+    await w.write('\n]}\n}\n'); await w.close();
+  }catch(err){ try{ await w.abort(); }catch{} throw err; }
+  p.archive={key,file,sig,at:Date.now()};
+  return {id:key,file,contract:id.contract||'',code:id.code||'',name:id.name||projectTitle(p)||'',owner:id.owner||'',tab:tabName,docs:(p.docs||[]).length,importContract:p.importContract||'',at:Date.now()};
+}
+// À jour sur le disque = déjà archivée et non modifiée depuis.
+const arUpToDate=p=>!!p.archive?.file&&p.archive.sig===arFingerprint(p);
+const arTabName=p=>state.sessionTabs.find(t=>t.id===p.sessionTab)?.name||'';
+// Corbeille : fichier déplacé dans archives/corbeille (rien n'est effacé définitivement) et retiré de l'index.
+async function arTrash(keys){
+  let ad; try{ ad=await arDir(); }catch(err){ toast(`Dossier de travail inaccessible : ${err?.message||err}`,'error'); return 0; }
+  const idx=await arReadIndex(ad), bin=await ad.getDirectoryHandle('corbeille',{create:true}); let n=0;
+  for(const k of keys){ const e=idx.items[k]||arLocal()[k]; if(!e) continue;
+    try{ const f=await (await ad.getFileHandle(e.file)).getFile(); const w=await (await bin.getFileHandle(e.file,{create:true})).createWritable(); await w.write(f); await w.close(); await ad.removeEntry(e.file); }catch(err){ console.warn('Corbeille',e.file,err); }
+    delete idx.items[k]; n++; }
+  await arWriteIndex(ad,idx); return n;
+}
+// Enregistrement automatique : chaque opération nouvelle ou modifiée est écrite dans le dossier (elle reste chargée). Sans accès
+// au dossier (Chrome redemande l'autorisation après redémarrage), le bouton « Archives » signale ce qui reste à enregistrer.
+let arSyncTimer=null, arSyncing=false;
+function arPending(){ return state.projects.filter(p=>!projectIsEmpty(p)&&!p.pendingRebuild&&!arUpToDate(p)); }
+async function arGrantedDir(){ const dir=ss.dir||await ssSavedWorkDir(); if(!dir) return null; try{ return await dir.queryPermission({mode:'readwrite'})==='granted'?dir:null; }catch{ return null; } }
+function arBadge(){ const b=$('#archivesBtn'); if(!b) return; const n=arPending().length; b.querySelector('span:last-child').textContent=n?`Archives (${n} à enregistrer)`:'Archives'; b.classList.toggle('ar-due',!!n); }
+function arScheduleSync(delay=4000){ clearTimeout(arSyncTimer); arSyncTimer=setTimeout(()=>arSync().catch(err=>console.warn('Enregistrement des archives',err)),delay); }
+async function arSync({ask=false}={}){
+  if(arSyncing||analysisControl.running){ if(!ask) arScheduleSync(15000); arBadge(); return 0; }
+  const todo=arPending(); if(!todo.length){ arBadge(); return 0; }
+  let ad=null; if(ask) ad=await arDir(); else { const dir=await arGrantedDir(); if(dir){ if(!ss.dir) ss.dir=dir; ad=await dir.getDirectoryHandle(ARCHIVE_DIR,{create:true}); } }
+  if(!ad){ arBadge(); return 0; }
+  arSyncing=true; let n=0;
+  try{ const idx=await arReadIndex(ad);
+    for(const p of todo){ if(analysisControl.running) break; if(!state.projects.includes(p)) continue;
+      idx.items[p.archive?.key||p.id]=await arWriteProject(ad,p,{tabName:arTabName(p)}); n++; await new Promise(r=>setTimeout(r,0)); }
+    await arWriteIndex(ad,idx);
+  } finally { arSyncing=false; }
+  if(n) checkpointWorkspace('enregistrement des archives',true);
+  arBadge(); return n;
+}
+async function archiveSelectedProjects(){
+  const ps=state.projects.filter(p=>state.tileSelected.has(p.id)); if(!ps.length) return;
+  if(!confirm(`Archiver ${ps.length} opération(s) sur l’ordinateur ?\nChaque opération est écrite dans le dossier de travail (« ${ARCHIVE_DIR} »), puis retirée de Chrome. La recherche de l’accueil la retrouve et « Rouvrir » la recharge.`)) return;
+  let ad; try{ ad=await arDir(); }catch(err){ toast(`Dossier de travail inaccessible : ${err?.message||err}`,'error'); return; }
+  const idx=await arReadIndex(ad), off=importUnloaded(); let n=0, same=0;
+  for(const p of ps){ setLocalSaveUi(`Archivage ${n+1}/${ps.length}…`);
+    try{ if(arUpToDate(p)) same++; else idx.items[p.archive?.key||p.id]=await arWriteProject(ad,p,{tabName:arTabName(p)});
+      if(IMPORT_SPACE&&p.importContract) off.add(p.importContract); await removeProject(p); n++;
+      if(n%10===0){ await arWriteIndex(ad,idx); await checkpointWorkspace('archivage d’opérations',true); } }
+    catch(err){ console.error(err); toast(`Archivage arrêté sur « ${projectTitle(p)} » : ${err?.message||err}`,'error'); break; } }
+  await arWriteIndex(ad,idx); if(IMPORT_SPACE) setImportUnloaded(off);
+  state.tileSelected.clear(); state.tileSelect=false; await checkpointWorkspace('archivage d’opérations',true); renderAll();
+  toast(`${n} opération(s) archivée(s) sur l’ordinateur (dossier « ${ARCHIVE_DIR} »)${same?` dont ${same} déjà à jour (non réécrite(s))`:''} et retirée(s) de Chrome.`,'success');
+}
+// Recherche dans l'index : mêmes règles que les tuiles (nombre = contrat exact ; sinon contrat, code, nom, MOA).
+function arFind(q){
+  const fold=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase(); q=fold(q).trim(); if(!q) return [];
+  const loaded=new Set(state.projects.flatMap(p=>[p.id,p.archive?.key].filter(Boolean))), terms=/[,;]/.test(q)?[...new Set(q.split(/[,;\s]+/).filter(Boolean))]:[q];
+  const hit=(e,t)=>/^\d+$/.test(t)?contractKey(e.contract)===(t.replace(/^0+/,'')||'0'):fold([e.contract,e.code,e.name,e.owner].join(' ')).includes(t);
+  return Object.values(arLocal()).filter(e=>!loaded.has(e.id)&&terms.some(t=>hit(e,t)));
+}
+async function reopenArchived(ids){
+  let ad; try{ ad=await arDir(); }catch(err){ toast(`Dossier de travail inaccessible : ${err?.message||err}`,'error'); return 0; }
+  const idx=await arReadIndex(ad), off=importUnloaded(); let n=0;
+  for(const id of ids){ const e=idx.items[id]||arLocal()[id]; if(!e) continue;
+    if(state.projects.some(p=>p.archive?.key===id||p.id===id)) continue;
+    let file; try{ file=await (await ad.getFileHandle(e.file)).getFile(); }catch{ toast(`Fichier d’archive introuvable : ${e.file}`,'error'); continue; }
+    const got=await importSessionJson(file); if(!got?.length) continue;
+    // Le fichier reste la référence : l'opération rouverte n'est réécrite que si elle est modifiée.
+    for(const p of got) p.archive={key:id,file:e.file,sig:arFingerprint(p),at:e.at||Date.now()};
+    if(e.importContract) off.delete(e.importContract); n++; }
+  if(IMPORT_SPACE) setImportUnloaded(off);
+  await checkpointWorkspace('réouverture depuis les archives',true); renderAll(); return n;
+}
+function openArchivesDialog(){
+  const dlg=$('#archivesDialog'); if(!dlg) return; const sel=new Set();
+  const draw=()=>{ const q=$('#archivesSearch').value, all=Object.values(arLocal()), xs=(q.trim()?arFind(q):all).sort((a,b)=>String(a.contract).localeCompare(String(b.contract),'fr',{numeric:true}));
+    $('#archivesInfo').textContent=`${all.length} opération(s) archivée(s) sur l’ordinateur${q.trim()?` · ${xs.length} trouvée(s)`:''}`;
+    $('#archivesList').innerHTML=xs.length?xs.slice(0,300).map(e=>`<label class="box-row"><input type="checkbox" data-ar-id="${escapeHtml(e.id)}"${sel.has(e.id)?' checked':''}><span><b>${escapeHtml(e.contract||'—')}</b> ${escapeHtml(e.name||'')}<small>${escapeHtml([e.code,e.owner,e.tab&&`onglet « ${e.tab} »`,`${e.docs} document(s)`].filter(Boolean).join(' · '))}</small></span></label>`).join('')+(xs.length>300?`<p class="ss-empty">${xs.length-300} autre(s) : précisez la recherche.</p>`:''):'<p class="ss-empty">Aucune opération archivée ne correspond.</p>';
+    $('#archivesList').querySelectorAll('[data-ar-id]').forEach(c=>c.onchange=()=>{ c.checked?sel.add(c.dataset.arId):sel.delete(c.dataset.arId); $('#archivesOpen').textContent=`Rouvrir la sélection (${sel.size})`; });
+    $('#archivesOpen').textContent=`Rouvrir la sélection (${sel.size})`; const due=arPending().length; $('#archivesSave').textContent=due?`Enregistrer maintenant (${due})`:'Tout est à jour'; $('#archivesSave').disabled=!due; };
+  $('#archivesSearch').oninput=draw; $('#archivesClose').onclick=()=>dlg.close();
+  $('#archivesTrash').onclick=async()=>{ if(!sel.size) return; if(!confirm(`Supprimer ${sel.size} opération(s) archivée(s) ?\nLeurs fichiers sont déplacés dans « ${ARCHIVE_DIR}/corbeille » (récupérables depuis le Finder).`)) return; const n=await arTrash([...sel]); sel.clear(); toast(`${n} opération(s) mise(s) à la corbeille des archives.`,'success'); draw(); };
+  $('#archivesSave').onclick=async()=>{ const b=$('#archivesSave'); b.disabled=true; try{ const n=await arSync({ask:true}); toast(n?`${n} opération(s) enregistrée(s) dans les archives.`:'Toutes les opérations ouvertes sont déjà à jour dans les archives.','success'); draw(); } catch(err){ toast(`Enregistrement impossible : ${err?.message||err}`,'error'); } finally { b.disabled=false; } };
+  $('#archivesOpen').onclick=async()=>{ if(!sel.size) return; const b=$('#archivesOpen'); b.disabled=true; try{ const n=await reopenArchived([...sel]); sel.clear(); toast(`${n} opération(s) rouverte(s) depuis les archives.`,'success'); dlg.close(); } finally { b.disabled=false; } };
+  draw(); dlg.showModal(); setTimeout(()=>$('#archivesSearch')?.focus(),50);
+}
+// Démarrage : session trop lourde, ou démarrage précédent interrompu → choix avant de charger quoi que ce soit.
+function startupArchiveChoice(peek,crashed){
+  return new Promise(resolve=>{
+    const ps=peek.projects, tabs=Array.isArray(peek.sessionTabs)?peek.sessionTabs:[], docs=ps.reduce((n,p)=>n+(p.docs||[]).length,0);
+    const groups=[...tabs.map(t=>({k:'t:'+t.id,label:`Onglet « ${t.name} »`,ids:ps.filter(p=>p.sessionTab===t.id).map(p=>p.id)})),
+      {k:'fav',label:'Favoris',ids:ps.filter(p=>p.favorite).map(p=>p.id)},
+      {k:'none',label:'Sans onglet',ids:ps.filter(p=>!p.sessionTab||!tabs.some(t=>t.id===p.sessionTab)).map(p=>p.id)}].filter(g=>g.ids.length);
+    const dlg=document.createElement('dialog'); dlg.className='search-integrate-dialog box-dialog'; dlg.id='startupArchiveDialog';
+    dlg.innerHTML=`<div class="search-integrate-shell"><div class="search-integrate-head"><div><span class="ux-eyebrow">Démarrage</span><h3>Session trop lourde pour Chrome</h3>
+      <p>${crashed?'Le dernier démarrage n’a pas abouti (onglet fermé ou « Code d’erreur : 5 »). ':''}La session compte <b>${ps.length}</b> opération(s) et ${docs} document(s). Les opérations archivées sont écrites sur l’ordinateur, dans le dossier de travail (<code>ExtracTerre-import/${ARCHIVE_DIR}</code>), puis retirées de Chrome : la recherche de l’accueil les retrouve et « Rouvrir » recharge une opération à la fois.</p></div></div>
+      <div class="box-list"><p>Garder chargé dans Chrome (rien de coché = tout archiver) :</p>${groups.map(g=>`<label class="box-row"><input type="checkbox" data-sa="${escapeHtml(g.k)}"><span><b>${escapeHtml(g.label)}</b><small>${g.ids.length} opération(s)</small></span></label>`).join('')}<p class="sa-count"></p><p class="sa-progress" aria-live="polite"></p></div>
+      <div class="search-integrate-foot box-foot"><button type="button" class="btn light" data-sa-skip>Ouvrir sans archiver</button><span></span><button type="button" class="btn primary" data-sa-go>Archiver et ouvrir</button></div></div>`;
+    document.body.appendChild(dlg);
+    const keep=()=>{ const k=new Set(); dlg.querySelectorAll('[data-sa]:checked').forEach(c=>groups.find(g=>g.k===c.dataset.sa)?.ids.forEach(id=>k.add(id))); return k; };
+    const count=()=>{ const k=keep().size; dlg.querySelector('.sa-count').textContent=`${ps.length-k} opération(s) archivée(s) · ${k} gardée(s) dans Chrome${k>STARTUP_MAX?` — au-delà d’environ ${STARTUP_MAX}, Chrome risque encore de manquer de mémoire`:''}`; };
+    dlg.querySelectorAll('[data-sa]').forEach(c=>c.onchange=count); count();
+    const end=()=>{ dlg.close(); dlg.remove(); resolve(); };
+    dlg.querySelector('[data-sa-skip]').onclick=end;
+    dlg.addEventListener('cancel',e=>e.preventDefault());
+    dlg.querySelector('[data-sa-go]').onclick=async()=>{
+      const k=keep(), ids=ps.filter(p=>!k.has(p.id)).map(p=>p.id), prog=dlg.querySelector('.sa-progress');
+      dlg.querySelectorAll('button,input').forEach(b=>b.disabled=true);
+      try{
+        const ad=await arDir(), idx=await arReadIndex(ad), off=importUnloaded(); let n=0;
+        await archiveStoredProjects(ids,async(project,raw)=>{ if(!arUpToDate(project)) idx.items[project.archive?.key||project.id]=await arWriteProject(ad,project,{tabName:tabs.find(t=>t.id===raw.sessionTab)?.name||''});
+          if(IMPORT_SPACE&&raw.importContract) off.add(raw.importContract); if(++n%25===0){ await arWriteIndex(ad,idx); if(IMPORT_SPACE) setImportUnloaded(off); } },
+          {onProgress:(i,t,raw)=>{ prog.textContent=`Archivage ${i} / ${t} — ${raw.operationName||raw.customTitle||raw.importContract||''}`; },batch:25});
+        await arWriteIndex(ad,idx); if(IMPORT_SPACE) setImportUnloaded(off);
+        toast(`${n} opération(s) archivée(s) sur l’ordinateur (dossier « ${ARCHIVE_DIR} »).`,'success'); end();
+      }catch(err){ console.error(err); prog.textContent=`Archivage interrompu : ${err?.message||err}. Ce qui est déjà archivé est conservé ; relancez pour continuer.`; dlg.querySelectorAll('button,input').forEach(b=>b.disabled=false); }
+    };
+    dlg.showModal();
+  });
+}
 function renameProject(id){ const p=state.projects.find(x=>x.id===id); if(!p)return; const current=projectTitle(p); const raw=prompt('Renommer le projet',current); if(raw===null)return; const name=raw.trim(); if(!name){ toast('Le nom du projet ne peut pas être vide.','warn'); return; } p.customTitle=name; renderSummary(); toast(`Projet renommé : ${name}`,'success'); scheduleWorkspaceCheckpoint('renommage projet'); }
 
 
@@ -2935,8 +3093,8 @@ async function readSessionFile(file){
   return JSON.parse(head.join('\n').replace(/^\uFEFF?[^{]*/,''));
 }
 async function importSessionJson(file){
-  let o; try{ setLocalSaveUi('Import de la session…'); o=await readSessionFile(file); }catch(err){ toast(`Session illisible : ${err?.message||err}`,'error'); setLocalSaveUi('Prêt',lastLocalSaveAt); return; }
-  if(o?.format!=='extracterre-session'||!Array.isArray(o.operations)){ toast('Ce fichier n’est pas une session ExtracTerre.','error'); return; }
+  let o; try{ setLocalSaveUi('Import de la session…'); o=await readSessionFile(file); }catch(err){ toast(`Session illisible : ${err?.message||err}`,'error'); setLocalSaveUi('Prêt',lastLocalSaveAt); return []; }
+  if(o?.format!=='extracterre-session'||!Array.isArray(o.operations)){ toast('Ce fichier n’est pas une session ExtracTerre.','error'); return []; }
   const date=String(o.exportedAt||'').slice(0,10)||'date inconnue', used=new Set(state.projects.map(p=>p.id)), fresh=()=>createProject(state.projects.length+1).id;
   const projects=o.workspace?.projects?.length?o.workspace.projects.map(hydrateProjectFull):o.operations.map(op=>{ const p=createProject(state.projects.length+1);
     return {...p,id:op.id||p.id,customTitle:op.title||'',operationName:op.identity?.name||op.title||'',ownerName:op.identity?.owner||'',manualValues:op.manualValues||{},manualPasteRows:op.manualPasteRows||[],freePasteRows:op.freePasteRows||[],planTables:op.planTables||{},planChecks:op.planChecks||{},favorite:!!op.favorite,searchOverrides:op.searchOverrides||{},manualEconomics:op.economic||{},
@@ -2954,6 +3112,7 @@ async function importSessionJson(file){
   setHomeMode(true); renderAll();
   const docs=projects.reduce((n,p)=>n+p.docs.filter(d=>d.status==='ready').length,0);
   toast(`Session du ${date} importée${intoTab?` dans l’onglet « ${state.sessionTabs.find(t=>t.id===intoTab)?.name} »`:''} : ${projects.length} opération(s)${o.workspace?` · ${docs} document(s) analysé(s)`:' · valeurs retenues et saisies (export sans documents)'}.`,'success');
+  return projects;
 }
 // v2.12.1 — même numéro de contrat sur plusieurs tuiles : signalé une fois par doublon, et sur les tuiles concernées.
 const contractKey=c=>{ const s=String(c||'').replace(/\s/g,''); return /^\d+$/.test(s)?s.replace(/^0+/,''):s.toUpperCase(); };
@@ -3472,7 +3631,7 @@ function wire(){
   const betaClose=$('#betaErrorClose'); if(betaClose) betaClose.onclick=closeBetaErrorDialog; const betaCancel=$('#betaErrorCancel'); if(betaCancel) betaCancel.onclick=closeBetaErrorDialog; const betaSubmit=$('#betaErrorSubmit'); if(betaSubmit) betaSubmit.onclick=submitBetaError; const betaDoc=$('#betaLearningDocument'); if(betaDoc) betaDoc.onchange=renderBetaLearningPage; const betaPage=$('#betaLearningPage'); if(betaPage) betaPage.onchange=renderBetaLearningPage; const betaPrev=$('#betaPrevPage'); if(betaPrev) betaPrev.onclick=()=>changeBetaLearningPage(-1); const betaNext=$('#betaNextPage'); if(betaNext) betaNext.onclick=()=>changeBetaLearningPage(1); const betaHighlight=$('#betaUseHighlight'); if(betaHighlight) betaHighlight.onclick=captureBetaLearningSelection; const betaOcr=$('#betaRunPageOcr'); if(betaOcr) betaOcr.onclick=runBetaPageOcr; const betaNative=$('#betaUseNativeText'); if(betaNative) betaNative.onclick=restoreBetaNativeText; const betaLayer=$('#betaPdfTextLayer'); if(betaLayer) betaLayer.addEventListener('mouseup',()=>{const sel=globalThis.getSelection?.(); if(sel&&!sel.isCollapsed&&betaLayer.contains(sel.anchorNode)) captureBetaLearningSelection();}); const betaFallback=$('#betaLearningText'); if(betaFallback) betaFallback.addEventListener('mouseup',()=>{const sel=globalThis.getSelection?.(); if(sel&&!sel.isCollapsed&&betaFallback.contains(sel.anchorNode)) captureBetaLearningSelection();}); const betaExact=$('#betaErrorCorrectValue'); if(betaExact) betaExact.addEventListener('input',()=>{betaExact.classList.remove('beta-value-from-highlight');betaExact.dataset.fromHighlight='0';const hint=$('#betaExactValueHint');if(hint){hint.textContent='Valeur modifiée manuellement.';hint.classList.remove('ok');}}); const betaDlg=$('#betaErrorDialog'); if(betaDlg) betaDlg.addEventListener('click',e=>{if(e.target===betaDlg) closeBetaErrorDialog();});
   const packInput=$('#journalPackPassword'); if(packInput) packInput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();submitJournalPackPassword();}});
   window.addEventListener('extracterre-journal-sync',e=>{ lastJournalSyncAt=Date.now(); refreshJournalUi(); });
-  $('#exportBtn').onclick=openExportDialog; $('#exportSessionBtn')?.addEventListener('click',()=>exportSessionJson().catch(err=>{ console.error(err); toast(`Export de la session impossible : ${err?.message||err}`,'error'); setLocalSaveUi('Prêt',lastLocalSaveAt); })); $('#importSessionInput')?.addEventListener('change',async e=>{ const fs=[...(e.target.files||[])].sort((a,b)=>a.name.localeCompare(b.name,'fr',{numeric:true})); e.target.value=''; for(const f of fs) await importSessionJson(f); /* v2.39.1 — plusieurs parties d'une session */ });
+  $('#exportBtn').onclick=openExportDialog; $('#archivesBtn')?.addEventListener('click',openArchivesDialog); $('#exportSessionBtn')?.addEventListener('click',()=>exportSessionJson().catch(err=>{ console.error(err); toast(`Export de la session impossible : ${err?.message||err}`,'error'); setLocalSaveUi('Prêt',lastLocalSaveAt); })); $('#importSessionInput')?.addEventListener('change',async e=>{ const fs=[...(e.target.files||[])].sort((a,b)=>a.name.localeCompare(b.name,'fr',{numeric:true})); e.target.value=''; for(const f of fs) await importSessionJson(f); /* v2.39.1 — plusieurs parties d'une session */ });
   $$('.tab').forEach(b=>b.onclick=()=>{ switchTab(b.dataset.tab); if(b.dataset.tab==='summary'){ state.overviewOwner=''; setHomeMode(true); } });
   const homeImport=$('#homeImport'); if(homeImport) homeImport.onchange=()=>{ addFiles([...homeImport.files]); homeImport.value=''; }; $$('.result-tab').forEach(b=>b.onclick=()=>{ state.resultWorkspaceMode='detail'; activeProject().resultView=b.dataset.resultView||'generic'; syncResultTabs(); renderSummary(); scheduleWorkspaceCheckpoint('onglet résultat'); }); $$('.sticky-result-tab').forEach(b=>b.onclick=()=>{state.resultWorkspaceMode='detail';activeProject().resultView=b.dataset.stickyResultView||'generic';switchTab('summary');renderSummary();scheduleWorkspaceCheckpoint('onglet résultat sticky');}); const stickyOverview=$('#stickyOverviewBtn'); if(stickyOverview) stickyOverview.onclick=showProjectsOverview; const stickySelect=$('#stickyProjectSelect'); if(stickySelect) stickySelect.onchange=()=>activateProject(stickySelect.value); const stickyPrev=$('#stickyPrevProject'); if(stickyPrev) stickyPrev.onclick=()=>moveProject(-1); const stickyNext=$('#stickyNextProject'); if(stickyNext) stickyNext.onclick=()=>moveProject(1); const stickyAnalyze=$('#stickyAnalyzeBtn'); if(stickyAnalyze) stickyAnalyze.onclick=()=>$('#analyzeBtn')?.click();
   $('#operationName').oninput=e=>{activeProject().operationName=e.target.value; scheduleWorkspaceCheckpoint('nom opération');};
@@ -3550,6 +3709,9 @@ async function initializeApp(){
   try{
     // v2.19.2 — démarrage fluide : écran de progression pendant la lecture, puis l'accueil s'affiche tout de suite (tuiles
     // depuis leur résumé enregistré) ; le projet ouvert est recalculé d'abord, les autres en arrière-plan par petits lots.
+    // v3.7.0 — démarrage précédent non terminé (onglet planté) ou session trop lourde : choix d'archiver avant de charger.
+    let crashed=false; try{ crashed=!!localStorage.getItem(AR_BOOT_KEY); localStorage.setItem(AR_BOOT_KEY,String(Date.now())); }catch{}
+    { const peek=await peekWorkspace().catch(()=>null); if(peek&&peek.projects.length>1&&(peek.projects.length>STARTUP_MAX||crashed)) await startupArchiveChoice(peek,crashed); }
     const restoreUi=startupProgress(); restoreUi.set('Lecture de la session enregistrée…');
     const restored=await loadWorkspaceSnapshot((n,t)=>restoreUi.set(`Lecture des documents enregistrés… ${n} / ${t}`,n/t));
     if(restored?.projects?.length&&meaningfulWorkspace(restored.projects)){
@@ -3566,6 +3728,9 @@ async function initializeApp(){
       rebuildInBackground();
     }else{ restoreUi.done(); setLocalSaveUi('Prêt',restored?.savedAt||null); }
     persistenceReady=true;
+    // Démarrage réussi s'il tient une minute (recalcul en arrière-plan compris).
+    // Fermeture ou rechargement normal (pagehide) : pas un plantage.
+    setTimeout(()=>{ try{ localStorage.removeItem(AR_BOOT_KEY); }catch{} },60000); arScheduleSync(10000); addEventListener('pagehide',()=>{ try{ localStorage.removeItem(AR_BOOT_KEY); }catch{} });
     requestPersistentStorage().then(()=>refreshLocalStorageInfo());
   }catch(err){
     console.warn('IndexedDB restore failed',err); persistenceReady=false; setLocalSaveUi('Indisponible'); const detail=$('#localSaveDetail'); if(detail) detail.textContent='Le navigateur ne permet pas la restauration locale dans ce contexte.';

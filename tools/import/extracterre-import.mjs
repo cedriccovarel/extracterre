@@ -296,7 +296,7 @@ async function main(){
       const force=(!!args.reextraire&&!reextraitDeja)||(rereadTabs.length>0&&rereadForTabs(f,old,rereadTabs,rereadLots));
       const base={contract,folder:op.folder,relPath:f.relPath,relDir:f.relDir,name:f.name,ext:fileExtension(f.name),family:f.family,size:f.size,mtimeMs:f.mtimeMs,
         firstSeenAt:old?.firstSeenAt||now,missing:false,missingSince:null,decision:Object.keys(dec).length?dec:null};
-      // v3.6.2 — RSEE XML dans une archive ZIP des sous-dossiers thermique / carbone : compté (l'archive reste non lue).
+      // v3.6.1 — RSEE XML dans une archive ZIP des sous-dossiers thermique / carbone : compté (l'archive reste non lue).
       if(f.ignoreReason&&fileExtension(f.name)==='zip'&&['thermique','carbone'].includes(f.family)&&f.size<300e6&&extract?.zipRseeEntries){
         try{ const z=await extract.zipRseeEntries(f.abs); if(z.length){ c.rseeZip++; f.ignoreReason+=` ; RSEE XML dans l’archive : ${z.slice(0,3).join(', ')}`; } }catch{} }
       if(f.ignoreReason||dec.ignore){
