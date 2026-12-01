@@ -2,7 +2,9 @@
 // Lit le dossier de travail du script tools/import (registre.json, resultats/*.json.gz) choisi par l'utilisateur
 // (File System Access) et y écrit decisions.json (choix faits dans « À vérifier »). Les dossiers Box ne sont jamais modifiés.
 
-export const IMPORT_SPACE=(()=>{ try{ return new URLSearchParams(globalThis.location?.search||'').get('espace')==='import'; }catch{ return false; } })();
+// v3.8.0 — un seul espace : l'import massif et le suivi des sources sont toujours disponibles (ancienne adresse ?espace=import redirigée).
+export const IMPORT_SPACE=true;
+export const LEGACY_IMPORT_URL=(()=>{ try{ return new URLSearchParams(globalThis.location?.search||'').get('espace')==='import'; }catch{ return false; } })();
 export const SS_STATUS_ORDER=['à vérifier','erreur','à traiter','nouveau','traité','ignoré'];
 
 const SS_DB='extracterre-import-ui', SS_STORE='handles';

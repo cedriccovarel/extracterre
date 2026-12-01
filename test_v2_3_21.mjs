@@ -10,10 +10,10 @@ import {normalizeText} from './js/utils.js';
 import {insulationName} from './js/donnees-techniques.js';
 
 let n=0; const eq=(a,b,m)=>{ assert.deepEqual(a,b,m); n++; };
-eq(APP_VERSION, '3.7.2','version');
+eq(APP_VERSION, '3.8.0','version');
 eq(insulationName('ECOROCK MONO 134mm pour'),'Laine de roche','marque Rockwool'); eq(insulationName('EFIGREEN DUO+ 100 mm 600x600'),'PUR','marque PIR');
 
-const H='Simulation thermique dynamique -REHABILITATION FICTIVE', V='Pleiades, version 5.23.7.2';
+const H='Simulation thermique dynamique -REHABILITATION FICTIVE', V='Pleiades, version 5.23.8.0';
 const baie=(type,cadre,code,prot)=>[`${type} (Baie)`,`Type de baie ${type==='Porte placard'?'':type}`.trim(),`Type de cadre ${cadre}`,'Source Uw Calcul Th-Bat',`Nom codifie ${code}`,
   'Ouverture Ouverture coulissante manuelle',`Protection ${prot}`,'Hauteur (m) Largeur (m) Nombre de Deja integre','Baie 1.25 1.65 2 Non'];
 const pages=[

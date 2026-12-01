@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {APP_VERSION,matchFieldByHeaderDetailed} from './js/config.js';
-assert.equal(APP_VERSION, '3.7.2');
+assert.equal(APP_VERSION, '3.8.0');
 const expected={
   'Numéro du contrat':'contract_number',
   'Opération: Code interne':'internal_code',

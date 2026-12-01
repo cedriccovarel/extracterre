@@ -11,7 +11,7 @@ import {ssReasonCategory,ssOperations,ssLoadableFiles,ssOperationName,ssParseCon
 const cfg=JSON.parse(fs.readFileSync(new URL('./tools/import/import.config.json',import.meta.url),'utf8'));
 let n=0; const eq=(a,b,label)=>{ const A=JSON.stringify(a),B=JSON.stringify(b); if(A!==B){ console.error(`ÉCHEC ${label}\n  obtenu  : ${A}\n  attendu : ${B}`); process.exit(1); } n++; };
 
-eq(APP_VERSION,'3.7.2','version');
+eq(APP_VERSION,'3.8.0','version');
 
 // --- Numéros de contrat
 eq(irContractKey(' 0000-5361 '),'00005361','clé : tirets et espaces');
@@ -164,7 +164,8 @@ const app=fs.readFileSync(new URL('./js/app.js',import.meta.url),'utf8');
 const persistence=fs.readFileSync(new URL('./js/persistence.js',import.meta.url),'utf8');
 const html=fs.readFileSync(new URL('./index.html',import.meta.url),'utf8');
 const bundle=fs.readFileSync(new URL('./js/app.bundle.js',import.meta.url),'utf8');
-eq(/'extracterre-import-workspace':'extracterre-local-workspace'/.test(persistence),true,'base séparée pour l’espace import');
+// v3.8.0 — un seul espace : une seule base ; l'ancienne base de l'espace import n'est plus lue que pour ranger ses opérations dans les archives.
+eq(/const DB_NAME='extracterre-local-workspace'/.test(persistence)&&/IMPORT_DB='extracterre-import-workspace'/.test(persistence),true,'une seule base, ancienne base import gardée pour la migration');
 eq(/importContract:project\.importContract/.test(persistence)&&/importKey:doc\.importKey/.test(persistence),true,'champs import sauvegardés');
 eq(/id="spaceChooser"/.test(html)&&/data-space="current"/.test(html)&&/data-space="import"/.test(html),true,'écran d’accueil à deux entrées');
 eq(/id="sourcesBtn"[^>]*hidden/.test(html),true,'Suivi des sources masqué hors espace import');

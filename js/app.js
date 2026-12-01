@@ -1,7 +1,7 @@
 import {APP_VERSION,STRUCTURE_CLASS_FIELDS,structuralClass,DOC_TYPES,FIELD_DEFS,FIELD_MAP,FAMILIES,ANALYSIS_MODES,DEFAULT_ANALYSIS_MODE,MIN_REVIEW_CONFIDENCE,matchFieldByHeader,matchFieldByHeaderDetailed} from './config.js';
 import {classifyDocument} from './classifier.js';
 import {classifyForSelectedFamily} from './doc-pipeline.js';
-import {IMPORT_SPACE,ssSupported,ssUnblockRequest,ssSavedWorkDir,ssPickWorkDir,ssEnsure,ssReadRegistry,ssReadResult,ssReadDecisions,ssWriteDecisions,ssReasonCategory,ssOperations,ssLoadableFiles,ssOperationName,ssCompareLinked,ssParseContractPaste,ssWriteRequest,ssReadStatus,ssServiceState,ssListRequests,ssStopRequest,ssDeleteRequest,ssRequestDone,ssContractsToLoad,ssProgressModel,ssDuration,SS_STEPS,SS_TILE_LABEL} from './suivi-sources.js';
+import {IMPORT_SPACE,LEGACY_IMPORT_URL,ssSupported,ssUnblockRequest,ssSavedWorkDir,ssPickWorkDir,ssEnsure,ssReadRegistry,ssReadResult,ssReadDecisions,ssWriteDecisions,ssReasonCategory,ssOperations,ssLoadableFiles,ssOperationName,ssCompareLinked,ssParseContractPaste,ssWriteRequest,ssReadStatus,ssServiceState,ssListRequests,ssStopRequest,ssDeleteRequest,ssRequestDone,ssContractsToLoad,ssProgressModel,ssDuration,SS_STEPS,SS_TILE_LABEL} from './suivi-sources.js';
 import {BOX_KINDS,boxSupported,boxSavedRoot,boxPickRoot,boxEnsureAccess,boxFindOperation,boxListEvaluation,boxContractKey} from './box-folder.js';
 import {readFile,readSpreadsheet,tightenSheetRef,makeDocumentRecord,compactReadForRetention,setOcrConcurrencyLimit,ocrPoolStatus} from './readers.js';
 import {detectBuildings,DH_READ,BLD_READ} from './buildings.js';
@@ -27,7 +27,7 @@ import {getLlmConfig,saveLlmConfig,setLlmDirectKey,llmHasDirectKey,llmConsentGiv
 import {REREAD_TABS} from './import-rules.js';
 import {CCTP_ENVELOPE_LOTS,gridCctpLots,withEnvelopeLots,normalizeGrid,runSearchGrid,searchCellValue,SECURITY_GRID,SEARCH_KINDS,SEARCH_ABSENCE,SEARCH_STATUS,keywordPrompt,gridPrompt,parseLlmObject,ASHTON_CHECKS,hasAshtonCheck} from './recherches.js';
 import {initializeImprovementPatches,getImprovementPatches,importImprovementPatchFile,removeLocalImprovementPatch} from './patches.js';
-import {saveWorkspaceSnapshot,loadWorkspaceSnapshot,peekWorkspace,serializeProjectMeta,archiveStoredProjects,saveDocumentCheckpoint,loadDocumentReads,unloadDocumentRead,docReadLoaded,serializeProjectFull,serializeProjectFullParts,hydrateProjectFull,deleteDocumentCheckpoint,clearWorkspaceSnapshot,getWorkspaceStorageInfo,requestPersistentStorage} from './persistence.js';
+import {saveWorkspaceSnapshot,loadWorkspaceSnapshot,peekWorkspace,IMPORT_DB,serializeProjectMeta,archiveStoredProjects,saveDocumentCheckpoint,loadDocumentReads,unloadDocumentRead,docReadLoaded,serializeProjectFull,serializeProjectFullParts,hydrateProjectFull,deleteDocumentCheckpoint,clearWorkspaceSnapshot,getWorkspaceStorageInfo,requestPersistentStorage} from './persistence.js';
 import {recordLearningEvent,flushLearningJournal,getLearningJournalOverview,getRemoteJournalConfig,saveRemoteJournalConfig,clearRemoteJournalConfig,testRemoteJournalConnection,downloadLearningImprovementPack,pullRemoteLearningMemoryEvents} from './journal.js';
 import {initializeLearningMemory,reinforceLearningLocation,penalizeLearningLocation,importRemoteLearningEvents,listLearningProfiles,getLearningMemoryStats,setLearningProfileEnabled,clearLearningMemory} from './learning-memory.js';
 import {CLOUD_MODES,getCloudConfig,saveCloudConfig,resetCloudConfig,cloudConfigured,getCloudSession,cloudSignIn,cloudSignOut,getExecutionMode,setExecutionMode,shouldUseCloudForFile,cloudReasonForFile,analyzePdfInCloud,invokeLlmCloudFunction} from './cloud.js';
@@ -448,7 +448,11 @@ function renderTiles(wrap,{home=false}={}){
   if(!(state.tileSelected instanceof Set)) state.tileSelected=new Set();
   for(const id of [...state.tileSelected]) if(!state.projects.some(p=>p.id===id)) state.tileSelected.delete(id);
   const sel=!!state.tileSelect; let visibleIds=[];
-  if(grouped&&!state.overviewOwner){
+  // v3.8.0 — C : liste de travail (par défaut à l'accueil) ; les tuiles restent disponibles (« Tuiles »).
+  const listMode=home&&state.tileView!=='tiles'; let listRows=null;
+  if(listMode){ const L=listHtml(found||items); listRows=L.rows; visibleIds=L.ids; body=L.html;
+    if(found){ sub=terms?`${found.length} opération(s) trouvée(s) pour ${terms.length} élément(s) de la liste`:`${found.length} opération(s) trouvée(s) sur ${items.length}`; shown=found.length; } else sub=`${items.length} opération(s)`; }
+  else if(grouped&&!state.overviewOwner){
     let owners=[...new Set(items.map(ownerOf))].sort((a,b)=>a===NO_OWNER?1:b===NO_OWNER?-1:a.localeCompare(b,'fr'));
     const ownerItems=owners.map(o=>{ const xs=items.filter(x=>ownerOf(x)===o); return {o,id:{name:o===NO_OWNER?'':o},p:{},pct:Math.round(xs.reduce((a,x)=>a+x.pct,0)/xs.length)}; });
     owners=sortTileItems(ownerItems,state.tileSort).map(x=>x.o);
@@ -474,8 +478,15 @@ function renderTiles(wrap,{home=false}={}){
     <button type="button" class="op-tile action" data-home-act="sfx"><span class="op-tile-plus" aria-hidden="true">☁</span><strong>Export Salesforce</strong><span class="op-tile-meta">Évaluations « Opérations (détails) » : données techniques par bâtiment</span></button>
     <label class="op-tile action" for="homeImport"><span class="op-tile-plus" aria-hidden="true">⇪</span><strong>Importer un Excel</strong><span class="op-tile-meta">Classeur listant plusieurs opérations</span></label>`:'';
   if(home&&!items.length) sub=state.activeSessionTab?'Aucune opération dans cet onglet : créez-en ici, ou depuis « Toutes » cochez des opérations (☑ Sélectionner) puis « Ranger dans l’onglet… »':'Aucune opération pour le moment';
-  wrap.innerHTML=`<div class="result-overview">${sessionTabsHtml()}<div class="result-overview-intro"><div>${grouped&&state.overviewOwner?'<button type="button" class="op-back" data-tile-back>← Tous les maîtres d’ouvrage</button>':''}<h3>${escapeHtml(home&&!(grouped&&state.overviewOwner)?(activeSessionTabName()||'Opérations'):title)}</h3><p>${escapeHtml(sub)}${items.length?' · cliquez sur une tuile pour l’ouvrir':''}</p></div>${home&&items.length?`<input type="search" class="op-search" data-home-search placeholder="Rechercher une opération (contrat, nom, code, MOA) ou coller une liste de contrats" aria-label="Rechercher une opération ou coller une liste de numéros de contrat" value="${escapeHtml(state.homeQuery||'')}">`:''}${sortCtl}${shown?`<span class="badge doc">${shown} opération(s)</span>`:''}${items.length?'<button type="button" class="btn light" data-synth-open title="Une ligne par opération : données cruciales manquantes, valeurs inhabituelles, géolocalisation">▦ Tableau de synthèse</button>':''}${items.length?`<button type="button" class="btn light op-select-toggle" data-tile-select>${sel?'Terminer la sélection':'☑ Sélectionner'}</button>`:''}</div>${sel?`<div class="op-select-bar"><b>${state.tileSelected.size} opération(s) sélectionnée(s)</b>${visibleIds.length?`<button type="button" class="btn light" data-tile-selall>Tout sélectionner (${visibleIds.length} affichée(s))</button>`:'<span class="op-select-hint">Ouvrez un maître d’ouvrage ou faites une recherche pour cocher les opérations.</span>'}${state.tileSelected.size?`<button type="button" class="btn light" data-tile-selnone>Tout décocher</button><select class="op-sort" data-tile-move aria-label="Ranger la sélection dans un onglet"><option value="">Ranger dans l’onglet…</option>${state.sessionTabs.map(t=>`<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}</option>`).join('')}<option value="__new">＋ Nouvel onglet…</option>${state.sessionTabs.length?'<option value="__none">Aucun onglet (seulement « Toutes »)</option>':''}</select><button type="button" class="btn light" data-tile-archive title="Écrire sur l’ordinateur (dossier de travail / archives) puis retirer de Chrome">Archiver la sélection</button><button type="button" class="btn primary danger-fill" data-tile-unload>Décharger la sélection</button>`:''}</div>`:''}${sfStatsHtml()}${missing.length?`<p class="op-missing">Non trouvé(s) (${missing.length}) : ${escapeHtml(missing.join(', '))}</p>`:''}${arHits.length?`<div class="ar-hits"><p><b>Dans les archives de l’ordinateur (${arHits.length})</b>${arHits.length>1?` <button type="button" class="btn light" data-ar-reopen="${escapeHtml(arHits.slice(0,50).map(e=>e.id).join(' '))}">Rouvrir ${Math.min(arHits.length,50)}</button>`:''}</p>${arHits.slice(0,20).map(e=>`<div class="ar-hit"><span><b>${escapeHtml(e.contract||'—')}</b> ${escapeHtml(e.name||'')}<small>${escapeHtml([e.code,e.owner].filter(Boolean).join(' · '))}</small></span><button type="button" class="btn primary" data-ar-reopen="${escapeHtml(e.id)}">Rouvrir</button></div>`).join('')}${arHits.length>20?`<small>${arHits.length-20} autre(s) : précisez la recherche ou utilisez « Archives ».</small>`:''}</div>`:''}<div class="op-tiles">${body||(q?'<p class="op-none">Aucune opération ne correspond à cette recherche.</p>':'')}${actions}</div></div>`;
+  wrap.innerHTML=`<div class="result-overview">${sessionTabsHtml()}<div class="result-overview-intro"><div>${grouped&&state.overviewOwner?'<button type="button" class="op-back" data-tile-back>← Tous les maîtres d’ouvrage</button>':''}<h3>${escapeHtml(home&&!(grouped&&state.overviewOwner)?(activeSessionTabName()||'Opérations'):title)}</h3><p>${escapeHtml(sub)}${items.length?' · cliquez sur une tuile pour l’ouvrir':''}</p></div>${home&&items.length?`<input type="search" class="op-search" data-home-search placeholder="Filtrer cette liste (contrat, nom, code, MOA, ou liste de contrats)" aria-label="Filtrer la liste des opérations ouvertes dans Chrome" value="${escapeHtml(state.homeQuery||'')}">`:''}${sortCtl}${shown?`<span class="badge doc">${shown} opération(s)</span>`:''}${items.length?'<button type="button" class="btn light" data-synth-open title="Une ligne par opération : données cruciales manquantes, valeurs inhabituelles, géolocalisation">▦ Tableau de synthèse</button>':''}${items.length&&!listMode?`<button type="button" class="btn light op-select-toggle" data-tile-select>${sel?'Terminer la sélection':'☑ Sélectionner'}</button>`:''}${home&&items.length?`<span class="view-toggle" role="group" aria-label="Affichage"><button type="button" data-tile-view="list" aria-pressed="${listMode}">Liste</button><button type="button" data-tile-view="tiles" aria-pressed="${!listMode}">Tuiles</button></span>`:''}</div>${sel||(listMode&&state.tileSelected.size)?`<div class="op-select-bar"><b>${state.tileSelected.size} opération(s) sélectionnée(s)</b>${visibleIds.length?`<button type="button" class="btn light" data-tile-selall>Tout sélectionner (${visibleIds.length} affichée(s))</button>`:'<span class="op-select-hint">Ouvrez un maître d’ouvrage ou faites une recherche pour cocher les opérations.</span>'}${state.tileSelected.size?`<button type="button" class="btn light" data-tile-selnone>Tout décocher</button><select class="op-sort" data-tile-move aria-label="Ranger la sélection dans un onglet"><option value="">Ranger dans l’onglet…</option>${state.sessionTabs.map(t=>`<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}</option>`).join('')}<option value="__new">＋ Nouvel onglet…</option>${state.sessionTabs.length?'<option value="__none">Aucun onglet (seulement « Toutes »)</option>':''}</select><button type="button" class="btn light" data-tile-archive title="Écrire sur l’ordinateur (dossier de travail / archives) puis retirer de Chrome">Archiver la sélection</button><button type="button" class="btn primary danger-fill" data-tile-unload>Décharger la sélection</button>`:''}</div>`:''}${sfStatsHtml()}${missing.length?`<p class="op-missing">Non trouvé(s) (${missing.length}) : ${escapeHtml(missing.join(', '))}</p>`:''}${arHits.length?`<div class="ar-hits"><p><b>Dans les archives de l’ordinateur (${arHits.length})</b>${arHits.length>1?` <button type="button" class="btn light" data-ar-reopen="${escapeHtml(arHits.slice(0,50).map(e=>e.id).join(' '))}">Rouvrir ${Math.min(arHits.length,50)}</button>`:''}</p>${arHits.slice(0,20).map(e=>`<div class="ar-hit"><span><b>${escapeHtml(e.contract||'—')}</b> ${escapeHtml(e.name||'')}<small>${escapeHtml([e.code,e.owner].filter(Boolean).join(' · '))}</small></span><button type="button" class="btn primary" data-ar-reopen="${escapeHtml(e.id)}">Rouvrir</button></div>`).join('')}${arHits.length>20?`<small>${arHits.length-20} autre(s) : précisez la recherche ou utilisez « Archives ».</small>`:''}</div>`:''}${listMode?`${actions?`<div class="list-actions">${actions}</div>`:''}${body}`:`<div class="op-tiles">${body||(q?'<p class="op-none">Aucune opération ne correspond à cette recherche.</p>':'')}${actions}</div>`}</div>`;
   wireSessionTabs(wrap,rerender);
+  wrap.querySelectorAll('[data-tile-view]').forEach(b=>b.onclick=()=>{ state.tileView=b.dataset.tileView; try{ localStorage.setItem('extracterre.tileView',state.tileView); }catch{} rerender(); });
+  if(listMode){ wrap.querySelector('[data-tile-sort]')?.remove();
+    wrap.querySelectorAll('[data-list-sort]').forEach(b=>b.onclick=()=>{ const k=b.dataset.listSort, cur=state.listSort||{}; state.listSort={k,dir:cur.k===k?-cur.dir:1}; rerender(); });
+    wrap.querySelectorAll('[data-list-filter]').forEach(b=>b.onclick=()=>{ state.listFilter=b.dataset.listFilter; rerender(); });
+    wrap.querySelector('[data-list-all]')?.addEventListener('change',e=>{ visibleIds.forEach(id=>e.target.checked?state.tileSelected.add(id):state.tileSelected.delete(id)); rerender(); });
+    wrap.querySelector('[data-list-export]')?.addEventListener('click',()=>exportListXlsx(listRows.filter(r=>visibleIds.includes(r.x.p.id))));
+    wrap.querySelectorAll('[data-list-row]').forEach(tr=>tr.addEventListener('click',e=>{ if(e.target.closest('input,button,a,label')) return; activateProject(tr.dataset.listRow); })); }
   const search=wrap.querySelector('[data-home-search]');
   if(search){ search.oninput=()=>{ state.homeQuery=search.value; rerender(); const s=wrap.querySelector('[data-home-search]'); s.focus(); s.setSelectionRange(s.value.length,s.value.length); }; search.onkeydown=e=>{ if(e.key==='Escape'&&search.value){ search.value=''; search.oninput(); } };
     // Liste collée depuis Excel ou un texte (une valeur par ligne) : les retours à la ligne deviennent des virgules.
@@ -697,7 +708,11 @@ async function checkpointDocument(project,doc,{quiet=false}={}){
 }
 
 function setStatus(text,pct=null){ const status=$('#statusText'); if(status){status.textContent=text;status.title=text;} const mirrorStatus=$('#projectMirrorStatus'); if(mirrorStatus){mirrorStatus.textContent=text;mirrorStatus.title=text;} if(pct!==null){ const safe=Math.max(0,Math.min(100,pct)); $('#progress').hidden=false; $('#progressBar').style.width=`${safe}%`; const pctEl=$('#projectMirrorPct'); if(pctEl) pctEl.textContent=`${Math.round(safe)}%`; const ring=$('#projectMirrorRing'); if(ring) ring.style.setProperty('--pct',`${safe*3.6}deg`); } refreshMiniWindow(); }
-function toast(msg,type='info'){ const el=document.createElement('div'); el.className=`toast ${type}`; el.textContent=msg; $('#toasts').appendChild(el); setTimeout(()=>el.remove(),4200); }
+// v3.8.0 — E : information et réussite dans l'indicateur d'activité ; avertissements et erreurs restent affichés.
+function toast(msg,type='info'){ activity.log.unshift({msg:String(msg),type,at:Date.now()}); if(activity.log.length>40) activity.log.length=40;
+  if(type==='error'||type==='warn'){ const el=document.createElement('div'); el.className=`toast ${type}`; el.textContent=msg; $('#toasts')?.appendChild(el); setTimeout(()=>el.remove(),6000); }
+  else { activity.flash={msg:String(msg),type}; clearTimeout(activity.timer); activity.timer=setTimeout(()=>{ activity.flash=null; activityRender(); },5000); }
+  activityRender(); }
 function libraryCheck(){ const issues=[]; if(!globalThis.pdfjsLib) issues.push('PDF.js'); if(!globalThis.XLSX) issues.push('SheetJS'); const ocrMissing=!globalThis.Tesseract; if(issues.length){ $('#libWarning').hidden=false; $('#libWarning').innerHTML=`<strong>Bibliothèque non chargée :</strong> ${issues.join(', ')}. Rechargez la page avec une connexion internet.`; } else if(ocrMissing){ $('#libWarning').hidden=false; $('#libWarning').innerHTML="<strong>OCR indisponible :</strong> Tesseract.js n'a pas pu être chargé. La lecture PDF classique reste disponible, mais les pages scannées ne bénéficieront pas du secours OCR."; } else $('#libWarning').hidden=true; }
 
 let previewObjectUrl=null;
@@ -965,7 +980,10 @@ async function removeProject(p){ const id=p.id;
 // le lisent), puis retirée de Chrome. La recherche de l'accueil retrouve les opérations archivées (index gardé dans le navigateur)
 // et « Rouvrir » recharge l'opération seule depuis le fichier. Au démarrage, une session trop lourde (ou un démarrage précédent
 // interrompu : « Code d'erreur : 5 ») propose d'archiver avant de charger.
-const ARCHIVE_DIR='archives', ARCHIVE_INDEX='index.json', STARTUP_MAX=200, AR_SPACE=IMPORT_SPACE?'import':'session';
+const ARCHIVE_DIR='archives', ARCHIVE_INDEX='index.json', STARTUP_MAX=200, AR_SPACE='session';
+// v3.8.0 — un seul espace : l'index des archives gardé par l'ancien espace « Import massif » est fusionné une fois.
+try{ const old=JSON.parse(localStorage.getItem('extracterre.archives.import')||'null'); if(old){ const cur=JSON.parse(localStorage.getItem('extracterre.archives.session')||'{}')||{}; localStorage.setItem('extracterre.archives.session',JSON.stringify({...old,...cur})); localStorage.removeItem('extracterre.archives.import'); } }catch{}
+try{ if(typeof state!=='undefined'&&!state.tileView) state.tileView=localStorage.getItem('extracterre.tileView')||'list'; }catch{}
 const AR_BOOT_KEY=`extracterre.boot.${AR_SPACE}`, AR_INDEX_KEY=`extracterre.archives.${AR_SPACE}`;
 const arSlug=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^\w\- ]+/g,' ').replace(/\s+/g,' ').trim().slice(0,60);
 function arLocal(){ try{ return JSON.parse(localStorage.getItem(AR_INDEX_KEY)||'{}')||{}; }catch{ return {}; } }
@@ -1017,7 +1035,7 @@ async function arTrash(keys){
 let arSyncTimer=null, arSyncing=false;
 function arPending(){ return state.projects.filter(p=>!projectIsEmpty(p)&&!p.pendingRebuild&&!arUpToDate(p)); }
 async function arGrantedDir(){ const dir=ss.dir||await ssSavedWorkDir(); if(!dir) return null; try{ return await dir.queryPermission({mode:'readwrite'})==='granted'?dir:null; }catch{ return null; } }
-function arBadge(){ const b=$('#archivesBtn'); if(!b) return; const n=arPending().length; b.querySelector('span:last-child').textContent=n?`Archives (${n} à enregistrer)`:'Archives'; b.classList.toggle('ar-due',!!n); }
+function arBadge(){ const b=$('#archivesBtn'); if(!b) return; const n=arPending().length; b.querySelector('span:last-child').textContent=n?`Archives (${n} à enregistrer)`:'Archives'; b.classList.toggle('ar-due',!!n); activityRender(); }
 function arScheduleSync(delay=4000){ clearTimeout(arSyncTimer); arSyncTimer=setTimeout(()=>arSync().catch(err=>console.warn('Enregistrement des archives',err)),delay); }
 async function arSync({ask=false}={}){
   if(arSyncing||analysisControl.running){ if(!ask) arScheduleSync(15000); arBadge(); return 0; }
@@ -1030,7 +1048,7 @@ async function arSync({ask=false}={}){
       idx.items[p.archive?.key||p.id]=await arWriteProject(ad,p,{tabName:arTabName(p)}); n++; await new Promise(r=>setTimeout(r,0)); }
     await arWriteIndex(ad,idx);
   } finally { arSyncing=false; }
-  if(n) checkpointWorkspace('enregistrement des archives',true);
+  if(n){ checkpointWorkspace('enregistrement des archives',true); if(state.homeView) renderHome(); }
   arBadge(); return n;
 }
 async function archiveSelectedProjects(){
@@ -1091,20 +1109,24 @@ function openArchivesDialog(){
   draw(); dlg.showModal(); setTimeout(()=>$('#archivesSearch')?.focus(),50);
 }
 // Démarrage : session trop lourde, ou démarrage précédent interrompu → choix avant de charger quoi que ce soit.
-function startupArchiveChoice(peek,crashed){
+function startupArchiveChoice(peek,crashed,{dbName,merge=false}={}){
   return new Promise(resolve=>{
     const ps=peek.projects, tabs=Array.isArray(peek.sessionTabs)?peek.sessionTabs:[], docs=ps.reduce((n,p)=>n+(p.docs||[]).length,0);
     const groups=[...tabs.map(t=>({k:'t:'+t.id,label:`Onglet « ${t.name} »`,ids:ps.filter(p=>p.sessionTab===t.id).map(p=>p.id)})),
       {k:'fav',label:'Favoris',ids:ps.filter(p=>p.favorite).map(p=>p.id)},
       {k:'none',label:'Sans onglet',ids:ps.filter(p=>!p.sessionTab||!tabs.some(t=>t.id===p.sessionTab)).map(p=>p.id)}].filter(g=>g.ids.length);
     const dlg=document.createElement('dialog'); dlg.className='search-integrate-dialog box-dialog'; dlg.id='startupArchiveDialog';
-    dlg.innerHTML=`<div class="search-integrate-shell"><div class="search-integrate-head"><div><span class="ux-eyebrow">Démarrage</span><h3>Session trop lourde pour Chrome</h3>
+    if(merge) groups.length=0;
+    dlg.innerHTML=merge?`<div class="search-integrate-shell"><div class="search-integrate-head"><div><span class="ux-eyebrow">Un seul espace</span><h3>Fusion des espaces</h3>
+      <p>ExtracTerre n’a plus qu’un seul espace : l’import massif et le suivi des sources sont maintenant disponibles partout. Les <b>${ps.length}</b> opération(s) de l’ancien espace « Import massif » vont être rangées dans les archives de l’ordinateur (<code>ExtracTerre-import/${ARCHIVE_DIR}</code>) ; la barre de recherche en haut les retrouve et les rouvre une à une.</p></div></div>
+      <div class="box-list"><p class="sa-count"></p><p class="sa-progress" aria-live="polite"></p></div>
+      <div class="search-integrate-foot box-foot"><button type="button" class="btn light" data-sa-skip>Plus tard</button><span></span><button type="button" class="btn primary" data-sa-go>Ranger dans les archives</button></div></div>`:`<div class="search-integrate-shell"><div class="search-integrate-head"><div><span class="ux-eyebrow">Démarrage</span><h3>Session trop lourde pour Chrome</h3>
       <p>${crashed?'Le dernier démarrage n’a pas abouti (onglet fermé ou « Code d’erreur : 5 »). ':''}La session compte <b>${ps.length}</b> opération(s) et ${docs} document(s). Les opérations archivées sont écrites sur l’ordinateur, dans le dossier de travail (<code>ExtracTerre-import/${ARCHIVE_DIR}</code>), puis retirées de Chrome : la recherche de l’accueil les retrouve et « Rouvrir » recharge une opération à la fois.</p></div></div>
       <div class="box-list"><p>Garder chargé dans Chrome (rien de coché = tout archiver) :</p>${groups.map(g=>`<label class="box-row"><input type="checkbox" data-sa="${escapeHtml(g.k)}"><span><b>${escapeHtml(g.label)}</b><small>${g.ids.length} opération(s)</small></span></label>`).join('')}<p class="sa-count"></p><p class="sa-progress" aria-live="polite"></p></div>
       <div class="search-integrate-foot box-foot"><button type="button" class="btn light" data-sa-skip>Ouvrir sans archiver</button><span></span><button type="button" class="btn primary" data-sa-go>Archiver et ouvrir</button></div></div>`;
     document.body.appendChild(dlg);
     const keep=()=>{ const k=new Set(); dlg.querySelectorAll('[data-sa]:checked').forEach(c=>groups.find(g=>g.k===c.dataset.sa)?.ids.forEach(id=>k.add(id))); return k; };
-    const count=()=>{ const k=keep().size; dlg.querySelector('.sa-count').textContent=`${ps.length-k} opération(s) archivée(s) · ${k} gardée(s) dans Chrome${k>STARTUP_MAX?` — au-delà d’environ ${STARTUP_MAX}, Chrome risque encore de manquer de mémoire`:''}`; };
+    const count=()=>{ const k=keep().size; if(merge){ dlg.querySelector('.sa-count').textContent=`${ps.length} opération(s) à ranger`; return; } dlg.querySelector('.sa-count').textContent=`${ps.length-k} opération(s) archivée(s) · ${k} gardée(s) dans Chrome${k>STARTUP_MAX?` — au-delà d’environ ${STARTUP_MAX}, Chrome risque encore de manquer de mémoire`:''}`; };
     dlg.querySelectorAll('[data-sa]').forEach(c=>c.onchange=count); count();
     const end=()=>{ dlg.close(); dlg.remove(); resolve(); };
     dlg.querySelector('[data-sa-skip]').onclick=end;
@@ -1116,13 +1138,113 @@ function startupArchiveChoice(peek,crashed){
         const ad=await arDir(), idx=await arReadIndex(ad), off=importUnloaded(); let n=0;
         await archiveStoredProjects(ids,async(project,raw)=>{ if(!arUpToDate(project)) idx.items[project.archive?.key||project.id]=await arWriteProject(ad,project,{tabName:tabs.find(t=>t.id===raw.sessionTab)?.name||''});
           if(IMPORT_SPACE&&raw.importContract) off.add(raw.importContract); if(++n%25===0){ await arWriteIndex(ad,idx); if(IMPORT_SPACE) setImportUnloaded(off); } },
-          {onProgress:(i,t,raw)=>{ prog.textContent=`Archivage ${i} / ${t} — ${raw.operationName||raw.customTitle||raw.importContract||''}`; },batch:25});
+          {onProgress:(i,t,raw)=>{ prog.textContent=`Archivage ${i} / ${t} — ${raw.operationName||raw.customTitle||raw.importContract||''}`; },batch:25,...(dbName?{dbName}:{})});
         await arWriteIndex(ad,idx); if(IMPORT_SPACE) setImportUnloaded(off);
         toast(`${n} opération(s) archivée(s) sur l’ordinateur (dossier « ${ARCHIVE_DIR} »).`,'success'); end();
       }catch(err){ console.error(err); prog.textContent=`Archivage interrompu : ${err?.message||err}. Ce qui est déjà archivé est conservé ; relancez pour continuer.`; dlg.querySelectorAll('button,input').forEach(b=>b.disabled=false); }
     };
     dlg.showModal();
   });
+}
+// ---------- v3.8.0 — E : un seul indicateur d'activité (bas à droite) ----------
+// Les messages d'information et de réussite passent dans l'indicateur (journal au clic) ; seuls les avertissements et les
+// erreurs restent affichés en message. L'avancement de l'analyse (import massif) est affiché au même endroit.
+const activity={log:[],flash:null,timer:null};
+function initActivityDock(){
+  const pill=$('#activityPill'); if(!pill) return;
+  pill.onclick=()=>{ const log=$('#activityLog'); log.hidden=!log.hidden; if(!log.hidden) renderActivityLog(); };
+  document.addEventListener('click',e=>{ const log=$('#activityLog'); if(log&&!log.hidden&&!e.target.closest('#activityDock')) log.hidden=true; });
+  activityRender();
+}
+function activityRender(){
+  const pill=$('#activityPill'); if(!pill) return; let txt='', cls='';
+  if(activity.flash){ txt=activity.flash.msg; cls=activity.flash.type; }
+  else if(arSyncing){ txt='Enregistrement sur l’ordinateur…'; cls='busy'; }
+  else { const n=arPending().length; if(n){ txt=`${n} opération(s) à enregistrer sur l’ordinateur`; cls='due'; } }
+  pill.hidden=!txt&&!activity.log.length; pill.className=`activity-pill ${cls}`;
+  pill.innerHTML=`<span class="act-dot" aria-hidden="true"></span><span class="act-txt">${escapeHtml(txt||'Activité')}</span>`;
+  const log=$('#activityLog'); if(log&&!log.hidden) renderActivityLog();
+}
+function renderActivityLog(){
+  const log=$('#activityLog'); if(!log) return; const due=arPending().length;
+  const t=d=>new Date(d).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+  log.innerHTML=`<div class="act-head"><b>Activité</b>${due?`<button type="button" class="btn light" data-act-save>Enregistrer ${due} opération(s)</button>`:''}</div>${activity.log.length?`<ul>${activity.log.map(e=>`<li class="${e.type}"><time>${t(e.at)}</time>${escapeHtml(e.msg)}</li>`).join('')}</ul>`:'<p class="act-empty">Rien pour le moment.</p>'}`;
+  log.querySelector('[data-act-save]')?.addEventListener('click',async e=>{ e.target.disabled=true; try{ await arSync({ask:true}); }catch(err){ toast(`Enregistrement impossible : ${err?.message||err}`,'error'); } renderActivityLog(); });
+}
+// ---------- v3.8.0 — A : barre de commande (contrat, nom, maître d'ouvrage, ou liste collée) ----------
+function cmdParse(raw){ const parts=String(raw||'').split(/[\r\n\t,;]+/).map(x=>x.trim()).filter(Boolean); return {parts,list:parts.length>1,nums:parts.filter(x=>/^\d{3,10}$/.test(x)),text:String(raw||'').trim()}; }
+function cmdResolve(raw){
+  const q=cmdParse(raw); if(!q.parts.length) return null;
+  const fold=x=>String(x||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+  const live=state.projects.filter(p=>!projectIsEmpty(p)), loaded=new Set(live.flatMap(p=>[p.id,p.archive?.key].filter(Boolean))), idx=Object.values(arLocal()).filter(e=>!loaded.has(e.id));
+  const pk=p=>contractKey(projectIdentity(p).contract||p.importContract||p.contractNumber);
+  if(q.list||(q.nums.length===1&&q.parts.length===1)){
+    const chrome=[], arch=[], todo=[], seen=new Set();
+    for(const n of q.nums){ const k=contractKey(n); if(seen.has(k)) continue; seen.add(k);
+      const p=live.find(p=>pk(p)===k); if(p){ chrome.push(p); continue; }
+      const e=idx.find(e=>contractKey(e.contract)===k||(e.importContract&&contractKey(e.importContract)===k)); if(e){ arch.push(e); continue; }
+      todo.push(n); }
+    return {list:true,count:seen.size,chrome,arch,todo,query:q.nums.join(', ')};
+  }
+  const t=fold(q.text), blob=p=>{ const id=projectIdentity(p); return fold([id.contract,id.name,projectTitle(p),id.code,id.owner].join(' ')); };
+  return {list:false,count:0,chrome:live.filter(p=>blob(p).includes(t)),arch:arFind(q.text),todo:[],query:q.text};
+}
+function initCommandBar(){
+  const inp=$('#cmdInput'), panel=$('#cmdPanel'); if(!inp||!panel) return; let timer=null, res=null;
+  const close=()=>{ panel.hidden=true; };
+  const row=(lbl,sub,act,id,btn)=>`<div class="cmd-row"><button type="button" class="cmd-main" data-cmd="${act}" data-id="${escapeHtml(id)}"><b>${escapeHtml(lbl||'—')}</b><span>${escapeHtml(sub||'')}</span></button>${btn||''}</div>`;
+  const draw=()=>{ res=cmdResolve(inp.value); if(!res){ close(); return; }
+    const {chrome,arch,todo}=res, id=p=>projectIdentity(p);
+    let h=res.list?`<p class="cmd-sum"><b>${res.count}</b> contrat(s) : <b>${chrome.length}</b> dans Chrome · <b>${arch.length}</b> sur l’ordinateur · <b>${todo.length}</b> jamais analysé(s)</p>`:'';
+    if(chrome.length) h+=`<section><h4>Dans Chrome <small>${chrome.length}</small>${chrome.length>1?'<button type="button" class="btn light" data-cmd="show">Afficher dans la liste</button>':''}</h4>${chrome.slice(0,8).map(p=>row(id(p).contract||projectTitle(p),[id(p).name||projectTitle(p),id(p).owner].filter(Boolean).join(' · '),'open',p.id)).join('')}${chrome.length>8?`<small class="cmd-more">${chrome.length-8} autre(s) : « Afficher dans la liste »</small>`:''}</section>`;
+    if(arch.length) h+=`<section><h4>Sur l’ordinateur (archives) <small>${arch.length}</small>${arch.length>1?`<button type="button" class="btn light" data-cmd="reopenAll">Rouvrir ${Math.min(arch.length,100)}</button>`:''}</h4>${arch.slice(0,8).map(e=>row(e.contract,[e.name,e.owner].filter(Boolean).join(' · '),'reopen',e.id,`<button type="button" class="btn light" data-cmd="reopen" data-id="${escapeHtml(e.id)}">Rouvrir</button>`)).join('')}${arch.length>8?`<small class="cmd-more">${arch.length-8} autre(s)</small>`:''}</section>`;
+    if(todo.length) h+=`<section><h4>Jamais analysés <small>${todo.length}</small><button type="button" class="btn primary" data-cmd="analyse">Analyser…</button></h4><p class="cmd-chips">${todo.slice(0,40).map(n=>`<span>${escapeHtml(n)}</span>`).join('')}${todo.length>40?` … +${todo.length-40}`:''}</p></section>`;
+    if(!chrome.length&&!arch.length&&!todo.length) h+=`<p class="cmd-empty">Aucune opération ne correspond, ni dans Chrome ni sur l’ordinateur.</p>`;
+    panel.innerHTML=h; panel.hidden=false; };
+  inp.addEventListener('input',()=>{ clearTimeout(timer); timer=setTimeout(draw,120); });
+  inp.addEventListener('focus',()=>{ if(inp.value.trim()) draw(); });
+  inp.addEventListener('paste',e=>{ const t=e.clipboardData?.getData('text')||''; const parts=t.split(/[\r\n\t,;]+/).map(v=>v.trim()).filter(Boolean); if(parts.length<2) return; e.preventDefault(); inp.value=parts.join(', '); draw(); });
+  inp.addEventListener('keydown',e=>{ if(e.key==='Escape'){ if(inp.value){ inp.value=''; close(); } else inp.blur(); return; }
+    if(e.key==='Enter'&&res){ e.preventDefault(); const one=res.chrome.length+res.arch.length===1&&!res.todo.length;
+      if(one&&res.chrome.length) act('open',res.chrome[0].id); else if(one) act('reopen',res.arch[0].id); else if(res.chrome.length) act('show'); } });
+  document.addEventListener('keydown',e=>{ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){ e.preventDefault(); inp.focus(); inp.select(); } });
+  document.addEventListener('click',e=>{ if(!e.target.closest('.cmdbar')) close(); });
+  const act=async(a,id)=>{
+    if(a==='open'){ close(); setHomeMode(false); activateProject(id); }
+    else if(a==='show'){ close(); state.homeQuery=res.list?res.chrome.map(p=>projectIdentity(p).contract).filter(Boolean).join(', '):res.query; state.activeSessionTab=''; setHomeMode(true); renderAll(); }
+    else if(a==='reopen'||a==='reopenAll'){ close(); await reopenArchived(a==='reopen'?[id]:res.arch.slice(0,100).map(e=>e.id)); if(a==='reopen'){ const p=state.projects.find(p=>p.archive?.key===id); if(p&&res.chrome.length+res.arch.length===1){ setHomeMode(false); activateProject(p.id); } } else { state.homeQuery=res.query; setHomeMode(true); renderAll(); } }
+    else if(a==='analyse'){ close(); ss.pendingPaste=res.todo.join('\n'); ss.tab='new'; await openSourcesView(); const ta=$('#sourcesDialog [data-ss-paste]'); if(ta&&ss.pendingPaste){ ta.value=ss.pendingPaste; ss.pendingPaste=''; ssPasteInfo(); } }
+  };
+  panel.addEventListener('click',e=>{ const b=e.target.closest('[data-cmd]'); if(!b) return; act(b.dataset.cmd,b.dataset.id); });
+}
+// ---------- v3.8.0 — C / D / F : liste de travail, état de chaque opération, export de la liste affichée ----------
+// D — état : analyse en cours, enregistrée sur l'ordinateur, modifiée (à enregistrer), dans Chrome seulement.
+function opState(p){
+  if(analysisControl.running&&(p.docs||[]).some(d=>['reading','pending','queued'].includes(d.status))) return ['busy','Analyse en cours'];
+  if(!p.archive?.file) return ['local','Dans Chrome seulement'];
+  return arUpToDate(p)?['saved','Enregistrée sur l’ordinateur']:['due','Modifiée — à enregistrer'];
+}
+const opHasRsee=p=>(p.docs||[]).some(d=>/RSEE/i.test(String(d.type||''))||/RSEE/i.test(String(d.specializedLabel||'')));
+const LIST_COLS=[['contract','Contrat'],['name','Opération'],['owner','Maître d’ouvrage'],['state','État'],['pct','Complété'],['docs','Docs'],['rsee','RSEE'],['opened','Ouverte le']];
+function listRowData(x){ const {p,id,pct,st}=x, s=opState(p); return {contract:id.contract||'',name:id.name||projectTitle(p),code:id.code||'',owner:id.owner||'',state:s[1],stateKey:s[0],pct,docs:st.docs,rsee:opHasRsee(p)?'oui':'',opened:p.lastOpenedAt||0,tab:state.sessionTabs.find(t=>t.id===p.sessionTab)?.name||''}; }
+function listSort(rows){ const {k='',dir=1}=state.listSort||{}; if(!k) return rows;
+  return [...rows].sort((a,b)=>{ const x=a.d[k], y=b.d[k]; return (typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),'fr',{numeric:true}))*dir; }); }
+function listHtml(xs){
+  const rows=listSort(xs.map(x=>({x,d:listRowData(x)}))), MAX=500, f=state.listFilter||'';
+  const shown=f?rows.filter(r=>r.d.stateKey===f||(f==='rsee'&&r.d.rsee)):rows;
+  const cnt=k=>rows.filter(r=>r.d.stateKey===k).length, chip=(k,l,n)=>`<button type="button" class="list-chip${f===k?' on':''}" data-list-filter="${k}">${l}${n!=null?` <small>${n}</small>`:''}</button>`;
+  const sk=state.listSort||{}, th=(k,l)=>`<th><button type="button" data-list-sort="${k}">${l}${sk.k===k?(sk.dir>0?' ▲':' ▼'):''}</button></th>`;
+  const allOn=shown.length&&shown.every(r=>state.tileSelected.has(r.x.p.id));
+  return {ids:shown.map(r=>r.x.p.id),rows:shown,html:`<div class="list-tools">${chip('','Toutes',rows.length)}${chip('due','À enregistrer',cnt('due'))}${chip('local','Dans Chrome seulement',cnt('local'))}${chip('saved','Enregistrées',cnt('saved'))}${chip('busy','Analyse en cours',cnt('busy'))}${chip('rsee','Avec RSEE',rows.filter(r=>r.d.rsee).length)}<span></span><button type="button" class="btn light" data-list-export title="Excel de la liste telle qu’affichée (filtre, recherche, tri)">⇩ Exporter ce que je vois</button></div>
+  <div class="list-wrap"><table class="op-list"><thead><tr><th class="ck"><input type="checkbox" data-list-all${allOn?' checked':''} aria-label="Tout sélectionner"></th>${LIST_COLS.map(([k,l])=>th(k,l)).join('')}</tr></thead><tbody>${shown.slice(0,MAX).map(({x,d})=>`<tr class="${x.p.id===state.activeProjectId?'current':''}${state.tileSelected.has(x.p.id)?' selected':''}" data-list-row="${x.p.id}"><td class="ck"><input type="checkbox" data-tile-check="${x.p.id}"${state.tileSelected.has(x.p.id)?' checked':''} aria-label="Sélectionner ${escapeHtml(d.contract||d.name)}"></td><td class="c">${escapeHtml(d.contract||'—')}${x.p.favorite?' <span class="fav">★</span>':''}</td><td>${escapeHtml(d.name)}${d.code?`<small>${escapeHtml(d.code)}</small>`:''}</td><td>${escapeHtml(d.owner)}</td><td><span class="st-pill ${d.stateKey}">${escapeHtml(d.state)}</span></td><td class="n"><span class="pct-bar"><i style="width:${d.pct}%"></i></span>${d.pct} %</td><td class="n">${d.docs}</td><td>${d.rsee?'<span class="st-pill saved">RSEE</span>':''}</td><td class="n">${d.opened?new Date(d.opened).toLocaleDateString('fr-FR'):''}</td></tr>`).join('')}</tbody></table>${shown.length>MAX?`<p class="op-select-hint">${shown.length-MAX} autre(s) : précisez la recherche ou le filtre.</p>`:''}${!shown.length?'<p class="op-select-hint">Aucune opération pour ce filtre.</p>':''}</div>`};
+}
+function exportListXlsx(rows){
+  if(!globalThis.XLSX){ toast('Export Excel indisponible : bibliothèque non chargée.','error'); return; }
+  const H=['Contrat','Opération','Code opération','Maître d’ouvrage','Onglet','État','Complété (%)','Documents','RSEE trouvé','Ouverte le'];
+  const aoa=[H,...rows.map(({d})=>[d.contract,d.name,d.code,d.owner,d.tab,d.state,d.pct,d.docs,d.rsee,d.opened?new Date(d.opened).toLocaleDateString('fr-FR'):''])];
+  const wb=XLSX.utils.book_new(), ws=XLSX.utils.aoa_to_sheet(aoa); ws['!cols']=[14,40,16,30,16,24,12,10,10,12].map(w=>({wch:w}));
+  XLSX.utils.book_append_sheet(wb,ws,'Opérations'); XLSX.writeFile(wb,`ExtracTerre_liste_${new Date().toISOString().slice(0,10)}.xlsx`);
+  toast(`Liste exportée : ${rows.length} opération(s).`,'success');
 }
 function renameProject(id){ const p=state.projects.find(x=>x.id===id); if(!p)return; const current=projectTitle(p); const raw=prompt('Renommer le projet',current); if(raw===null)return; const name=raw.trim(); if(!name){ toast('Le nom du projet ne peut pas être vide.','warn'); return; } p.customTitle=name; renderSummary(); toast(`Projet renommé : ${name}`,'success'); scheduleWorkspaceCheckpoint('renommage projet'); }
 
@@ -3726,6 +3848,8 @@ async function initializeApp(){
     // depuis leur résumé enregistré) ; le projet ouvert est recalculé d'abord, les autres en arrière-plan par petits lots.
     // v3.7.0 — démarrage précédent non terminé (onglet planté) ou session trop lourde : choix d'archiver avant de charger.
     let crashed=false; try{ crashed=!!localStorage.getItem(AR_BOOT_KEY); localStorage.setItem(AR_BOOT_KEY,String(Date.now())); }catch{}
+    // v3.8.0 — ancien espace « Import massif » : ses opérations sont rangées dans les archives (une fois).
+    { const legacy=await peekWorkspace(IMPORT_DB).catch(()=>null); if(legacy?.projects?.some(p=>(p.docs||[]).length||p.importContract||p.contractNumber)) await startupArchiveChoice(legacy,false,{dbName:IMPORT_DB,merge:true}); }
     { const peek=await peekWorkspace().catch(()=>null); if(peek&&peek.projects.length>1&&(peek.projects.length>STARTUP_MAX||crashed)) await startupArchiveChoice(peek,crashed); }
     const restoreUi=startupProgress(); restoreUi.set('Lecture de la session enregistrée…');
     const restored=await loadWorkspaceSnapshot((n,t)=>restoreUi.set(`Lecture des documents enregistrés… ${n} / ${t}`,n/t));
@@ -3755,17 +3879,15 @@ async function initializeApp(){
 }
 // ---------- v2.24.0 — écran d'accueil (choix de l'espace) et espace « Import massif & suivi des sources » ----------
 function initSpaceChooser(){
-  const chooser=$('#spaceChooser');
-  if(IMPORT_SPACE){ document.body.classList.add('import-space'); document.title='ExtracTerre — Import massif'; $('#spaceBadge')?.removeAttribute('hidden'); $('#sourcesBtn')?.removeAttribute('hidden'); }
-  else { let chosen=false; try{ chosen=sessionStorage.getItem('extracterre.space.chosen')==='1'; }catch{} if(chooser&&!chosen) chooser.hidden=false; }
-  chooser?.addEventListener('click',e=>{
-    const b=e.target.closest('[data-space]'); if(!b) return;
-    if(b.dataset.space==='current'){ try{ sessionStorage.setItem('extracterre.space.chosen','1'); }catch{} if(IMPORT_SPACE) location.href=location.pathname; else chooser.hidden=true; }
-    else if(b.dataset.space==='import'){ if(IMPORT_SPACE) chooser.hidden=true; else location.href=`${location.pathname}?espace=import`; }
-  });
-  $('#homeChoiceBtn')?.addEventListener('click',()=>{ if(chooser) chooser.hidden=false; });
+  // v3.8.0 — un seul espace : plus d'écran de choix ; l'ancienne adresse ?espace=import ouvre l'espace unique.
+  if(LEGACY_IMPORT_URL){ try{ history.replaceState(null,'',location.pathname+location.hash); }catch{} }
+  const chooser=$('#spaceChooser'); if(chooser) chooser.hidden=true;
+  $('#sourcesBtn')?.removeAttribute('hidden');
   $('#sourcesBtn')?.addEventListener('click',()=>openSourcesView());
-  if(IMPORT_SPACE){ $('#ssTracker')?.addEventListener('click',()=>{ ss.tab='new'; openSourcesView().then(()=>ssTrackerTick()); }); ssTrackerTick(); }
+  $('#ssTracker')?.addEventListener('click',()=>{ ss.tab='new'; openSourcesView().then(()=>ssTrackerTick()); }); ssTrackerTick();
+  // G — Diagnostics réservé au propriétaire.
+  try{ if(globalThis.__extracterreGetAccessContext?.()?.role!=='owner') $$('[data-tab="diag"]').forEach(b=>b.hidden=true); }catch{}
+  initCommandBar(); initActivityDock();
 }
 
 const ss={dir:null,registry:null,decisions:{files:{}},tab:'new',filter:'',open:null,busy:false,linked:{}};
@@ -4023,7 +4145,7 @@ function ssRenderNew(body){
         <button class="btn primary" type="button" data-ss-launch="relecture" disabled>▶ Relire ces documents</button></div></details>
     <div class="ss-new-actions"><button class="btn light" data-ss-launch="check-only" disabled title="Rapport de correspondance seulement : contrats trouvés, sans dossier, en double">Vérifier la correspondance</button><button class="btn primary" data-ss-launch="traitement" disabled>▶ Lancer l’analyse</button></div>
     <div data-ss-progress></div><div class="ss-queue" data-ss-queue></div></div>`;
-  const ta=body.querySelector('[data-ss-paste]'); ta.value=keep; ta.addEventListener('input',ssPasteInfo); body.querySelectorAll('[data-ss-rtab],[data-ss-stab]').forEach(x=>x.addEventListener('change',ssPasteInfo)); ssPasteInfo();
+  const ta=body.querySelector('[data-ss-paste]'); ta.value=ss.pendingPaste||keep; ss.pendingPaste=''; ta.addEventListener('input',ssPasteInfo); body.querySelectorAll('[data-ss-rtab],[data-ss-stab]').forEach(x=>x.addEventListener('change',ssPasteInfo)); ssPasteInfo();
   ssRefreshService(); ssWatchRequest(); ssRenderQueue();
 }
 // v2.28.0 — file des analyses : statut de chaque demande, arrêter / annuler / supprimer, vider l'historique.

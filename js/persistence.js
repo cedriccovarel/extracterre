@@ -1,7 +1,9 @@
 import {APP_VERSION} from './config.js';
 
 // v2.24.0 — l'espace « Import massif » (?espace=import) a sa propre base : la session actuelle n'est jamais touchée.
-const DB_NAME=(()=>{ try{ return new URLSearchParams(globalThis.location?.search||'').get('espace')==='import'?'extracterre-import-workspace':'extracterre-local-workspace'; }catch{ return 'extracterre-local-workspace'; } })();
+// v3.8.0 — un seul espace : la base de l'ancien espace « Import massif » n'est plus ouverte que pour ranger ses opérations dans les archives.
+const DB_NAME='extracterre-local-workspace';
+export const IMPORT_DB='extracterre-import-workspace';
 const DB_VERSION=3;
 const WORKSPACE_STORE='workspaces';
 const DOCUMENT_STORE='documents';
@@ -12,10 +14,10 @@ const JOURNAL_STORE='learningJournal';
 const WORKSPACE_KEY='current';
 const SNAPSHOT_SCHEMA=1;
 
-function openDb(){
+function openDb(name=DB_NAME){
   return new Promise((resolve,reject)=>{
     if(!globalThis.indexedDB){ reject(new Error('IndexedDB indisponible dans ce navigateur.')); return; }
-    const req=indexedDB.open(DB_NAME,DB_VERSION);
+    const req=indexedDB.open(name,DB_VERSION);
     req.onupgradeneeded=()=>{
       const db=req.result;
       if(!db.objectStoreNames.contains(WORKSPACE_STORE)) db.createObjectStore(WORKSPACE_STORE,{keyPath:'key'});
@@ -357,8 +359,8 @@ export async function loadDocumentReads(docs){
 }
 // v3.7.0 — liste enregistrée des opérations (métadonnées seules, aucun document chargé) : choix au démarrage de ce qui reste
 // chargé quand la session est trop lourde pour l'onglet (« Code d'erreur : 5 »).
-export async function peekWorkspace(){
-  const db=await openDb();
+export async function peekWorkspace(name=DB_NAME){
+  const db=await openDb(name);
   try{ const tx=db.transaction(WORKSPACE_STORE,'readonly'), done=transactionDone(tx); const r=await requestPromise(tx.objectStore(WORKSPACE_STORE).get(WORKSPACE_KEY)); await done;
     return r&&r.schema===SNAPSHOT_SCHEMA&&Array.isArray(r.projects)?r:null; }
   finally{ db.close(); }
@@ -367,9 +369,9 @@ export async function peekWorkspace(){
 // texte), confiée à write(project) (fichier sur le disque), puis retirée de la base par paquets (documents + liste enregistrée
 // dans une même transaction). Le fichier est toujours écrit avant la suppression : une interruption ne perd rien (l'opération
 // reste dans la base et sera réécrite au même nom).
-export async function archiveStoredProjects(ids,write,{onProgress=null,batch=10}={}){
+export async function archiveStoredProjects(ids,write,{onProgress=null,batch=10,dbName=DB_NAME}={}){
   const todo=[...new Set(ids)]; let done=0, archived=[];
-  const db=await openDb();
+  const db=await openDb(dbName);
   try{
     for(let i=0;i<todo.length;i+=batch){
       const ws=await (async()=>{ const tx=db.transaction(WORKSPACE_STORE,'readonly'), d=transactionDone(tx); const r=await requestPromise(tx.objectStore(WORKSPACE_STORE).get(WORKSPACE_KEY)); await d; return r; })();
