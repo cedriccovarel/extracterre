@@ -1,3 +1,11 @@
+# v3.9.0 — Aides du questionnaire financier : saisie d'origine et autres dispositifs
+
+- Feuille « Données économiques » : pour chaque aide du catalogue, 3 colonnes de plus après le statut — unité saisie (€, %, € / logement, % de majoration de loyer), valeur saisie, base de la saisie (montant travaux validé, coût total de l'opération, assiette spécifique avec son montant, nombre de logements, loyer annuel de référence). Plusieurs tranches de même unité et même base : valeurs additionnées ; sinon « Plusieurs unités » et le détail en base.
+- Lue dans le JSON du questionnaire (mode, saisie, base, assiette, logements) ; à défaut (synthèse PDF, anciens JSON), relue dans la phrase de calcul. Montant en € sans autre précision → unité « € ».
+- Nouvelle colonne « Autres dispositifs — noms (porteur, catégorie) » : les aides « Autre dispositif » ne sont plus seulement additionnées dans la colonne « Autre ».
+- Anciens identifiants du questionnaire (≤ V0.53 : phb, cee_cdp_chauffage, tfpb_neuf…) rattachés à l'aide actuelle ; dispositifs retirés (CAF, ARS – FMIS) gardés sous leur nom dans « Autre » ; anciennes lignes sans catégorie classées d'après leur nature.
+- Test : test_v3_9_0.mjs (questionnaire fictif).
+
 # v3.4.3 — Suivi de l'import : indicateur de blocage ; moins de dossiers Box relégués
 
 - Suivi de l'analyse : bandeau « L'analyse avance / ralentit / semble bloquée » (vert < 2 min, orange < 10 min, rouge au-delà)

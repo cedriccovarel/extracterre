@@ -1,9 +1,9 @@
-/* ExtracTerre bundled runtime v3.8.0 - compatible file:// and GitHub Pages */
+/* ExtracTerre bundled runtime v3.9.0 - compatible file:// and GitHub Pages */
 (function(){
 'use strict';
 
 /* ---- config.js ---- */
-const APP_VERSION='3.8.0';
+const APP_VERSION='3.9.0';
 const MIN_RETAINED_CONFIDENCE = 0.90;
 const MIN_REVIEW_CONFIDENCE = 0.65;
 const ANALYSIS_MODES = Object.freeze({
@@ -10984,6 +10984,12 @@ const AID_CATALOG=[
   ['autre','autre','Autre dispositif (préciser)']
 ].map(([id,cat,label])=>({id,cat,label}));
 const AID_SECURED=new Set(['Versée','Accordée']);
+// v3.8.0 — identifiants des questionnaires antérieurs à la V0.54 (mêmes regroupements que le questionnaire) et dispositifs retirés.
+const AID_ALIASES={fonds_europeens:'feder',aides_pierre:'ap_plai',prets_ls:'pret_plus',plus_vert:'pret_plus',plai_anru:'pret_plai',pli:'pret_pli',anah_copro:'anah',cee_std:'cee',cee_cdp_chauffage:'cee',cee_cdp_reno:'cee',cee_specifique:'cee',pam:'prets_bdt',phb:'prets_bdt',intracting:'prets_bdt',bpi_vert:'pret_vert',tfpb_neuf:'tfpb',tfpb_reno:'tfpb',tfpb_1383:'tfpb',tfpb_qpv:'tfpb',tva_55:'tva_reduite',tva_10_lli:'tva_reduite',cpe_tiers:'tiers_financement',stf:'tiers_financement'};
+const AID_REMOVED={caf:'CAF (crèches, EAJE)',fmis:'ARS – FMIS (établissements de santé)'};
+const AID_LEGACY_NATURE={'Subvention':'sub','CEE / prime':'cee','Prêt / financement bonifié':'pret','Aide fiscale':'fisc','Autre':'autre'};
+const AID_BASE_LABELS={travaux:'montant travaux validé',total:'coût total de l’opération',assiette:'assiette spécifique'};
+const AID_UNIT_LABELS={eur:'€',pct:'%',lgt:'€ / logement',marge:'% de majoration de loyer'};
 const MARGE_MOTIFS=['Performance énergétique','Certification / label','Qualité d’usage / confort','Autre critère local'];
 
 // —— Colonnes exportées (ordre = ordre Excel, après « Code interne » et « Nom opération »)
@@ -11023,7 +11029,10 @@ const ECONOMIC_FIELDS=[
   ...COST_CATEGORIES.flatMap(c=>[...c.posts.map((p,i)=>F(`post_${c.id}_${i}`,`${c.label} — ${p} (€ HT)`,`postes_${c.id}`)),F(`post_${c.id}_other`,`${c.label} — non ventilé / postes groupés (€ HT)`,`postes_${c.id}`)]),
   ...AID_CATEGORIES.map(c=>F(`aidcat_${c.id}`,`${c.label} (€)`,'aides_cat')),
   ...AID_LEVELS.map(l=>F(`aidlvl_${normLower(l).replace(/[^a-z0-9]+/g,'_')}`,`Porteur — ${l} (€)`,'aides_porteur')),
-  ...AID_CATALOG.flatMap(a=>[F(`aid_${a.id}`,`${a.label} (€)`,'aides'),F(`aid_${a.id}_status`,`${a.label} — statut`,'aides','text')])
+  // v3.8.0 — saisie d'origine de chaque aide (unité, valeur, base) et noms des « Autres dispositifs ».
+  ...AID_CATALOG.flatMap(a=>[F(`aid_${a.id}`,`${a.label} (€)`,'aides'),F(`aid_${a.id}_status`,`${a.label} — statut`,'aides','text'),
+    F(`aid_${a.id}_unit`,`${a.label} — unité saisie`,'aides','text'),F(`aid_${a.id}_input`,`${a.label} — valeur saisie`,'aides'),F(`aid_${a.id}_base`,`${a.label} — base de la saisie`,'aides','text')]),
+  F('aid_other_names','Autres dispositifs — noms (porteur, catégorie)','aides','text')
 ];
 const ECONOMIC_FIELD_MAP=Object.fromEntries(ECONOMIC_FIELDS.map(f=>[f.key,f]));
 
@@ -11121,6 +11130,30 @@ function parseFinancialQuestionnaire(doc){
   return {identity:readIdentity(doc),costs:costs.map(r=>costLine(r,doc)).filter(l=>l.label&&l.amount!==null),aids:aids.map(r=>aidLine(r,doc)).filter(l=>l.amount!==null),total};
 }
 
+// v3.8.0 — saisie d'origine d'une aide : {unit, input, base}. JSON : champs mode/saisie/base/assiette/nbLogements ;
+// sinon (synthèse PDF, anciens JSON) relue dans la phrase de calcul. Rien n'est déduit au-delà de ce qui est écrit.
+const aidNum=v=>{ if(typeof v==='number') return Number.isFinite(v)?v:null; const s=String(v??'').replace(/[\s\u00a0\u202f]/g,'').replace(/€/g,''); if(!s) return null; const n=parseFrNumber(s); return Number.isFinite(n)?n:null; };
+const aidEurosText=n=>`${new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2}).format(n).replace(/[\u00a0\u202f]/g,' ')} €`;
+function aidInputOf(a,raw={},dwellings=null){
+  const mode=String(raw.mode||'').trim(), calc=String(a.calc||'').replace(/[\u00a0\u202f]/g,' ').trim();
+  if(a.aid==='marges_locales'||mode==='marge'){
+    const ml=raw.margeLocale||{}; let input=aidNum(raw.saisie)??aidNum(ml.tauxMajorationLoyer);
+    if(input===null){ const m=calc.match(/majoration de loyer de\s*([\d\s.,]+)\s*%/i); if(m) input=aidNum(m[1]); }
+    const rent=aidNum(raw.assiette)??aidNum(ml.loyerAnnuelReference);
+    return input===null?null:{unit:AID_UNIT_LABELS.marge,input,base:rent?`loyer annuel de référence ${aidEurosText(rent)}`:''};
+  }
+  if(mode==='pct'){ const input=aidNum(raw.saisie); if(input===null) return null; const as=raw.base==='assiette'?aidNum(raw.assiette):null;
+    return {unit:'%',input,base:(AID_BASE_LABELS[raw.base]||AID_BASE_LABELS.travaux)+(as?` (${aidEurosText(as)})`:'')}; }
+  if(mode==='lgt'){ const input=aidNum(raw.saisie); if(input===null) return null; const n=aidNum(raw.nbLogements)||dwellings;
+    return {unit:AID_UNIT_LABELS.lgt,input,base:n?`${n} logements`:''}; }
+  if(mode==='eur'){ const input=aidNum(raw.saisie)??a.amount; return input===null?null:{unit:'€',input,base:''}; }
+  let m=calc.match(/^([\d\s.,]+)\s*%\s*(du montant travaux(?: valid[ée])?|du co[uû]t total de l.op[ée]ration|d.une assiette sp[ée]cifique)(?:\s*\(([\d\s.,]+)\s*€\))?/i);
+  if(m){ const k=/travaux/i.test(m[2])?'travaux':/total/i.test(m[2])?'total':'assiette'; const as=m[3]?aidNum(m[3]):null;
+    return {unit:'%',input:aidNum(m[1]),base:AID_BASE_LABELS[k]+(as?` (${aidEurosText(as)})`:'')}; }
+  if((m=calc.match(/^([\d\s.,]+)\s*€\s*\/\s*logement\s*×\s*(\d+|\?)\s*logement/i))) return {unit:AID_UNIT_LABELS.lgt,input:aidNum(m[1]),base:/\d/.test(m[2])?`${m[2]} logements`:''};
+  return a.amount!==null&&a.amount!==undefined?{unit:'€',input:a.amount,base:''}:null;
+}
+
 // —— Export JSON du questionnaire (« _questionnaire.json », seul ou dans le paquet .zip) : source prioritaire, sans
 // reconstruction de mise en page. Fichier transmis par un tiers : seuls les champs attendus sont lus, typés un par un.
 const ecoTxt=v=>v===undefined||v===null?'':String(v).replace(/\s+/g,' ').trim();
@@ -11132,8 +11165,12 @@ const SIAP_AIDS=new Set(['ap_plai','ap_plai_adapte','ap_plus','ap_bonus','ap_sur
 function parseFinancialJson(d,doc={}){
   const op=d.operation||{}, fi=d.financier||{}, tr=d.transmission||{}, co=d.complementaires||{}, cf=d.conformite||{}, ai=d.aides||{};
   const costs=ecoArr(fi.lignesValidees).map(l=>({source:ecoTxt(l.source),label:ecoTxt(l.lot),category:costCategory(ecoTxt(l.categorie)),amount:ecoNum(l.montant),comment:ecoTxt(l.commentaire),document:ecoTxt(l.fichier)||doc.name||'',docId:doc.id,page:''})).filter(l=>l.label&&l.amount!==null);
-  const aids=ecoArr(ai.lignes).map(a=>{ const known=AID_CATALOG.find(x=>x.id===ecoTxt(a.aideId)); const cat=AID_CATEGORIES.find(c=>c.id===ecoTxt(a.categorie))?.id||known?.cat||'autre';
-    return {category:ecoTxt(a.nature),label:ecoTxt(a.dispositif)||known?.label||'',aid:known?.id||'autre',aidCategory:cat,level:AID_LEVELS.find(l=>l===ecoTxt(a.porteur))||ecoTxt(a.porteur),calc:ecoTxt(a.saisieLibelle),amount:ecoNum(a.montant),status:ecoTxt(a.statut),comment:ecoTxt(a.commentaire),siapNumber:ecoTxt(a.numeroSIAP),document:doc.name||'',docId:doc.id,page:''}; }).filter(a=>a.amount!==null);
+  const dwellings=ecoNum(ai.nombreLogements);
+  const aids=ecoArr(ai.lignes).filter(a=>a&&typeof a==='object').map(a=>{ let id=ecoTxt(a.aideId); id=AID_ALIASES[id]||id; const removed=AID_REMOVED[id];
+    const known=removed?null:AID_CATALOG.find(x=>x.id===id); const cat=AID_CATEGORIES.find(c=>c.id===ecoTxt(a.categorie))?.id||known?.cat||AID_LEGACY_NATURE[ecoTxt(a.nature)]||'autre';
+    const line={category:ecoTxt(a.nature)||AID_CATEGORIES.find(c=>c.id===cat)?.short||'',label:ecoTxt(a.dispositif)||known?.label||removed||'',aid:known?.id||'autre',aidCategory:cat,level:AID_LEVELS.find(l=>l===ecoTxt(a.porteur))||ecoTxt(a.porteur)||(removed?'Organismes sociaux':''),calc:ecoTxt(a.saisieLibelle),amount:ecoNum(a.montant),status:ecoTxt(a.statut),comment:ecoTxt(a.commentaire),siapNumber:ecoTxt(a.numeroSIAP),document:doc.name||'',docId:doc.id,page:''};
+    line.input=aidInputOf(line,{mode:ecoTxt(a.mode),saisie:a.saisie,base:ecoTxt(a.base),assiette:a.assiette,nbLogements:a.nbLogements,margeLocale:a.margeLocale&&typeof a.margeLocale==='object'?a.margeLocale:{}},dwellings);
+    return line; }).filter(a=>a.amount!==null);
   const confirmed=Date.parse(cf.confirmeLe||''); const version=ecoTxt(ai.referentielAides).match(/V\s*(\d+[.,]\d+)/i);
   const identity={fin_operation_code:ecoTxt(op.numeroOperation),fin_contract:ecoTxt(op.contrat),fin_operation_label:ecoTxt(op.commune),
     fin_siap:ecoTxt(op.numeroSIAP)||aids.map(a=>a.siapNumber).find(Boolean)||'',fin_siap_aids:[...new Set(aids.filter(a=>SIAP_AIDS.has(a.aid)).map(a=>a.label))].join(' ; '),
@@ -11232,6 +11269,13 @@ function aggregate(costs,aids,pdfTotal){
     const strat=[['subventions et primes',v.aid_capital],['prêts aidés',v.aid_loans],['avantages fiscaux et recettes',v.aid_tax_revenue],['tiers-financement',v.aid_third_party]].sort((a,b)=>b[1]-a[1])[0];
     if(strat[1]>0){ v.aid_strategy=strat[0]; v.aid_strategy_pct=pct(strat[1],v.aid_mobilized); }
     for(const a of aids){ add(`aid_${a.aid}`,a.amount); const k=`aid_${a.aid}_status`; v[k]=[...new Set([...(v[k]?String(v[k]).split(' ; '):[]),a.status].filter(Boolean))].join(' ; '); }
+    // Saisie d'origine : une tranche → telle quelle ; plusieurs tranches même unité et même base → valeurs additionnées ; sinon détail en base.
+    const inputs=new Map(); for(const a of aids){ const i=a.input===undefined?aidInputOf(a):a.input; if(i&&i.input!==null) (inputs.get(a.aid)||inputs.set(a.aid,[]).get(a.aid)).push(i); }
+    for(const [id,list] of inputs){ const same=list.every(i=>i.unit===list[0].unit&&i.base===list[0].base);
+      if(same){ v[`aid_${id}_unit`]=list[0].unit; v[`aid_${id}_input`]=list.reduce((s,i)=>s+i.input,0); if(list[0].base) v[`aid_${id}_base`]=list[0].base; }
+      else { v[`aid_${id}_unit`]='Plusieurs unités'; v[`aid_${id}_base`]=list.map(i=>`${new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2}).format(i.input).replace(/[\u00a0\u202f]/g,' ')} ${i.unit}${i.base?` (${i.base})`:''}`).join(' ; '); } }
+    const others=aids.filter(a=>a.aid==='autre').map(a=>`${a.label||'Sans nom'} (${[a.level,AID_CATEGORIES.find(c=>c.id===a.aidCategory)?.short].filter(Boolean).join(', ')||'porteur non précisé'})`);
+    if(others.length) v.aid_other_names=[...new Set(others)].join(' ; ');
     const marge=aids.find(a=>a.aid==='marges_locales');
     if(marge){ const m=marge.calc.match(/(\d+(?:[.,]\d+)?)\s*%/); if(m) v.marge_pct=parseFrNumber(m[1]); v.marge_motif=MARGE_MOTIFS.find(x=>key(marge.calc).includes(key(x)))||'';
       const parts=marge.calc.split('·').map(s=>s.trim()); const terr=parts.find(p=>p&&!/%|€/.test(p)&&!MARGE_MOTIFS.some(x=>key(x)===key(p))); if(terr) v.marge_territory=terr; v.marge_revenue=marge.amount; }
