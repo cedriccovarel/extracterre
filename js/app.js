@@ -4378,7 +4378,10 @@ async function sfxReadFile(file){
 }
 // Applique les valeurs d'une fiche à l'opération p (même logique que le collage d'une fiche Salesforce, sans fenêtre de confirmation).
 // Une valeur saisie ou collée à la main (hors Salesforce) est conservée, sauf replaceManual.
-function sfxApplyToProject(p,vals,srcName,{replaceManual=false}={}){
+function sfxApplyToProject(p,vals,srcName,{replaceManual=false,adminOnly=false}={}){
+  // v3.10.0 — « administratif seulement » : les bâtiments Salesforce (noms) sont gardés même sans valeur administrative.
+  if(adminOnly){ const keys=sfxAdminKeys(); let dropped=0; for(const k of Object.keys(p.manualValues||{})){ const f=k.slice(k.lastIndexOf('|')+1); if(!keys.has(f)&&/^Salesforce — export/.test(p.manualSources?.[k]?.fileName||'')){ delete p.manualValues[k]; delete p.manualSources[k]; dropped++; } }
+    if(dropped){ p.sfTechDropped=(p.sfTechDropped||0)+dropped; computeProjectResult(p); } const names=[...new Set(vals.filter(v=>v.building).map(v=>canonicalBuilding(v.building)))]; if(names.length&&String(names)!==String(p.sfBuildings||[])){ p.sfBuildings=names; computeProjectResult(p); } }
   vals=vals.filter(v=>Object.keys(v.values||{}).length); if(!vals.length) return {applied:0,kept:0};
   // v2.27.0 — périmètre Salesforce posé avant tout calcul : les valeurs communes ne vont qu'aux bâtiments Salesforce.
   { const names=[...new Set(vals.filter(v=>v.building).map(v=>canonicalBuilding(v.building)))]; if(names.length) p.sfBuildings=names; }
@@ -4400,7 +4403,12 @@ function sfxApplyToProject(p,vals,srcName,{replaceManual=false}={}){
   computeProjectResult(p);
   return {applied,kept};
 }
-async function sfxImport(file,{replaceManual=false,createMissing=false,onlyContracts=null,onProgress=()=>{}}={}){
+// v3.10.0 — option « administratif seulement » : de l'export Salesforce, on ne garde que les données administratives (groupe
+// « Données administratives » de la revue), la localisation (adresse, code postal, ville, département) et les bâtiments certifiés
+// (noms + « Total bâtiments »). Les valeurs techniques restent celles des documents.
+function sfxAdminKeys(){ const g=REVIEW_GROUPS.find(x=>x.admin); return new Set([...(g?.keys||[]),...FIELD_DEFS.filter(f=>['Administration','Localisation'].includes(f.family)).map(f=>f.key),'building_total']); }
+async function sfxImport(file,{replaceManual=false,createMissing=false,adminOnly=false,onlyContracts=null,onProgress=()=>{}}={}){
+  const adminKeys=adminOnly?sfxAdminKeys():null;
   const table0=await sfxReadFile(file); const hi=sfxHeaderRow(table0), table=table0.slice(hi); if(table.length<2) throw new Error('Fichier vide ou illisible.');
   const cols=sfxColumns(table[0]);
   if(cols.contract<0&&cols.code<0) throw new Error('Colonne « Numéro du contrat » ou « Code interne » introuvable dans l’export.');
@@ -4420,7 +4428,8 @@ async function sfxImport(file,{replaceManual=false,createMissing=false,onlyContr
     const extra={...(f.contract?{contract_number:f.contract}:{}),...(f.evaluationStatus?{evaluation_status:f.evaluationStatus}:{}),...(f.code?{internal_code:f.code}:{}),
       ...(f.rawBuildingTotal?{building_total:f.rawBuildingTotal}:{}),...(f.address?{address:f.address}:{}),...(f.postcode?{postcode:f.postcode}:{}),...(f.city?{city:f.city}:{}),...(f.postcode&&!f.postcode.startsWith('20')?{department:f.postcode.startsWith('97')?f.postcode.slice(0,3):f.postcode.slice(0,2)}:{})};
     if(Object.keys(extra).length){ const c=vals.find(v=>!v.building); if(c) c.values={...extra,...c.values}; else vals.push({building:'',values:extra,sources:{}}); }
-    for(const p of ps.slice(0,1)){ touched.add(p.id); await ensureProjectReads(p); if(f.buildingTotal!==null&&p.sfBuildingTotal!==f.buildingTotal){ p.sfBuildingTotal=f.buildingTotal; res.totals=(res.totals||0)+1; computeProjectResult(p); } const r=sfxApplyToProject(p,vals.map(v=>({...v,values:{...v.values}})),srcName,{replaceManual}); res.values+=r.applied; res.kept+=r.kept; if(r.applied) res.updated++; releaseProjectReads(p); }
+    if(adminKeys) for(const v of vals){ const kept=Object.entries(v.values||{}).filter(([k])=>adminKeys.has(k)); res.skippedTechnical=(res.skippedTechnical||0)+Object.keys(v.values||{}).length-kept.length; v.values=Object.fromEntries(kept); }
+    for(const p of ps.slice(0,1)){ touched.add(p.id); await ensureProjectReads(p); const d0=p.sfTechDropped||0; if(f.buildingTotal!==null&&p.sfBuildingTotal!==f.buildingTotal){ p.sfBuildingTotal=f.buildingTotal; res.totals=(res.totals||0)+1; computeProjectResult(p); } const r=sfxApplyToProject(p,vals.map(v=>({...v,values:{...v.values}})),srcName,{replaceManual,adminOnly}); res.values+=r.applied; res.kept+=r.kept; res.dropped=(res.dropped||0)+(p.sfTechDropped||0)-d0; if(r.applied||(p.sfTechDropped||0)>d0) res.updated++; releaseProjectReads(p); }
     if(i%10===0){ onProgress(i+1,data.length); await yieldToBrowser(); }
   }
   renderAll(); scheduleWorkspaceCheckpoint('import export Salesforce',80);
@@ -4428,12 +4437,14 @@ async function sfxImport(file,{replaceManual=false,createMissing=false,onlyContr
   if(touched.size) geocodeProjects(state.projects.filter(p=>touched.has(p.id)));
   return res;
 }
+const SFX_ADMIN_KEY='extracterre.sfx.adminOnly';
 function openSfxDialog(){
   let dlg=$('#sfxDialog');
   if(!dlg){ dlg=document.createElement('dialog'); dlg.id='sfxDialog'; dlg.className='search-integrate-dialog';
     dlg.innerHTML=`<div class="search-integrate-shell"><div class="search-integrate-head"><div><span class="ux-eyebrow">Salesforce</span><h3>Importer un export d’évaluations</h3><p>Export Salesforce « Opérations (détails) » (.xls, .xlsx ou .csv) avec le numéro de contrat et les champs techniques de l’évaluation, ou « Suivi tous contrats » (colonne « Total bâtiments » : nombre de bâtiments de référence). Chaque ligne est lue comme une fiche ouverte avec le favori : mêmes valeurs, mêmes bâtiments, priorité Salesforce.</p></div><button class="icon-btn" type="button" data-sfx-close aria-label="Fermer">×</button></div>
       <div class="sfx-body"><input type="file" data-sfx-file accept=".xls,.xlsx,.csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv">
       <label class="chk"><input type="checkbox" data-sfx-replace> Remplacer aussi les valeurs saisies ou collées à la main (sinon elles sont conservées)</label>
+      <label class="chk"><input type="checkbox" data-sfx-admin> N’utiliser l’export que pour les données administratives et le nombre / nom des bâtiments certifiés (les valeurs techniques restent celles des documents)</label>
       <label class="chk"><input type="checkbox" data-sfx-create> Créer les opérations absentes d’ExtracTerre (sinon elles sont seulement listées)</label>
       <div class="sfx-status" data-sfx-status></div></div>
       <div class="search-integrate-foot"><button class="btn light" type="button" data-sfx-close>Fermer</button><button class="btn primary" type="button" data-sfx-go disabled>Importer</button></div></div>`;
@@ -4445,14 +4456,16 @@ function openSfxDialog(){
       if(!e.target.closest('[data-sfx-go]')||!file.files?.length) return;
       go.disabled=true; st.textContent='Lecture de l’export…';
       try{
-        const r=await sfxImport(file.files[0],{replaceManual:dlg.querySelector('[data-sfx-replace]').checked,createMissing:dlg.querySelector('[data-sfx-create]').checked,onProgress:(i,n)=>{ st.textContent=`Lignes traitées : ${i} / ${n}`; }});
+        const adminOnly=dlg.querySelector('[data-sfx-admin]').checked; try{ localStorage.setItem(SFX_ADMIN_KEY,adminOnly?'1':''); }catch{}
+        const r=await sfxImport(file.files[0],{adminOnly,replaceManual:dlg.querySelector('[data-sfx-replace]').checked,createMissing:dlg.querySelector('[data-sfx-create]').checked,onProgress:(i,n)=>{ st.textContent=`Lignes traitées : ${i} / ${n}`; }});
         const list=(xs,label)=>xs.length?`<details><summary>${label} (${xs.length})</summary><p>${escapeHtml(xs.slice(0,400).join(', '))}${xs.length>400?'…':''}</p></details>`:'';
-        st.innerHTML=`<p><b>${r.updated}</b> opération(s) mise(s) à jour · <b>${r.values.toLocaleString('fr-FR')}</b> valeur(s) appliquée(s)${r.created?` · ${r.created} opération(s) créée(s)`:''}${r.kept?` · ${r.kept} valeur(s) saisie(s) à la main conservée(s)`:''}${r.totals?` · ${r.totals} « Total bâtiments » appliqué(s) (périmètre des bâtiments)`:''}.</p><p class="muted">${r.rows} ligne(s) dans l’export, ${r.technical} avec des données techniques, ${r.empty} sans.</p>${list(r.noOperation,'Contrats sans opération dans ExtracTerre')}${list(r.duplicates,'Contrats présents sur plusieurs opérations (la première est mise à jour)')}`;
+        st.innerHTML=`<p><b>${r.updated}</b> opération(s) mise(s) à jour · <b>${r.values.toLocaleString('fr-FR')}</b> valeur(s) appliquée(s)${r.created?` · ${r.created} opération(s) créée(s)`:''}${r.skippedTechnical?` · ${r.skippedTechnical.toLocaleString('fr-FR')} valeur(s) technique(s) Salesforce ignorée(s)`:''}${r.dropped?` · ${r.dropped.toLocaleString('fr-FR')} valeur(s) technique(s) d’un export précédent retirée(s)`:''}${r.kept?` · ${r.kept} valeur(s) saisie(s) à la main conservée(s)`:''}${r.totals?` · ${r.totals} « Total bâtiments » appliqué(s) (périmètre des bâtiments)`:''}.</p><p class="muted">${r.rows} ligne(s) dans l’export, ${r.technical} avec des données techniques, ${r.empty} sans.</p>${list(r.noOperation,'Contrats sans opération dans ExtracTerre')}${list(r.duplicates,'Contrats présents sur plusieurs opérations (la première est mise à jour)')}`;
         toast(`Export Salesforce : ${r.updated} opération(s) mise(s) à jour.`,'success');
       }catch(err){ st.innerHTML=`<p class="ss-bad">${escapeHtml(err?.message||String(err))}</p>`; }
       go.disabled=false;
     });
   }
+  { const c=dlg.querySelector("[data-sfx-admin]"); if(c){ try{ c.checked=localStorage.getItem(SFX_ADMIN_KEY)==="1"; }catch{} } }
   dlg.showModal();
 }
 

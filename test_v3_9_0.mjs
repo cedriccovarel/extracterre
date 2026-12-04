@@ -6,7 +6,7 @@ import {analyzeEconomicData,ECONOMIC_FIELDS,ECONOMIC_FIELD_MAP} from './js/econo
 import {readFile} from './js/readers.js';
 import {classifyDocument} from './js/classifier.js';
 let n=0; const eq=(a,b,m)=>{ assert.deepEqual(a,b,m); n++; }; const ok=(v,m)=>{ assert.ok(v,m); n++; };
-eq(APP_VERSION,'3.10.0','version');
+eq(APP_VERSION,'3.11.0','version');
 ok(ECONOMIC_FIELD_MAP.aid_region_unit&&ECONOMIC_FIELD_MAP.aid_region_input.type==='number'&&ECONOMIC_FIELD_MAP.aid_region_base.type==='text','3 colonnes de saisie par aide');
 ok(ECONOMIC_FIELD_MAP.aid_other_names,'colonne des autres dispositifs');
 const ids=ECONOMIC_FIELDS.map(f=>f.key); eq(ids.indexOf('aid_region_unit'),ids.indexOf('aid_region_status')+1,'saisie juste après le statut');
@@ -52,4 +52,4 @@ const J2={...J,aides:{...J.aides,lignes:[L({categorie:'sub',aideId:'region',disp
 const r2=await readFile({name:'b_questionnaire.json',size:2000,text:async()=>JSON.stringify(J2)});
 const v2=analyzeEconomicData([{...doc,id:'j4',read:r2}],'',{}).values;
 eq([v2.aid_region_unit,v2.aid_region_input,v2.aid_ap_plus_unit,v2.aid_ap_plus_input,v2.aid_ap_plus_base],['%',5,'€ / logement',1200,'20 logements'],'saisie relue dans la phrase de calcul');
-console.log(`v3.10.0 — ${n} vérifications OK (questionnaire fictif)`);
+console.log(`v3.11.0 — ${n} vérifications OK (questionnaire fictif)`);

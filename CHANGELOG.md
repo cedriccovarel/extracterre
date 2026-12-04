@@ -1,3 +1,10 @@
+# v3.11.0 — Export Salesforce « administratif seulement »
+
+- Fenêtre « Export Salesforce » : nouvelle case « N’utiliser l’export que pour les données administratives et le nombre / nom des bâtiments certifiés » (mémorisée sur le poste).
+- Cochée : seules les données administratives (groupe « Données administratives » de la revue : contrat, code, statuts, référentiel, mentions…), la localisation (adresse, code postal, ville, département) et les bâtiments (noms, « Total bâtiments ») sont repris. Les valeurs techniques restent celles des documents.
+- Les valeurs techniques venues d’un export Salesforce précédent sont retirées pour les opérations importées ; les saisies manuelles sont conservées. Le bilan indique les valeurs ignorées et retirées.
+- Décochée : comportement inchangé.
+
 # v3.10.0 — « Voir la page » recharge le document depuis Box
 
 - Documents de l'import massif (fichier non conservé) : au clic sur « Voir la page » (ou au choix du document dans la fenêtre de vérification), le PDF est relu dans Box Drive (« 1 BEE Contrats », dossier de l'opération, archives comprises ; dossier renommé → retrouvé par le n° de contrat). Accès au dossier demandé si Chrome l'a oublié.

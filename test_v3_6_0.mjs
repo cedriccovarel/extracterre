@@ -3,7 +3,7 @@ import fs from 'fs'; import os from 'os'; import path from 'path'; import {spawn
 import {inScope} from './js/import-rules.js';
 import {APP_VERSION} from './js/config.js';
 const fail=(m,x)=>{ console.error('ÉCHEC',m,x??''); process.exit(1); }; const eq=(a,b,m)=>{ if(a!==b) fail(m,`${a} ≠ ${b}`); };
-eq(APP_VERSION,'3.10.0','version');
+eq(APP_VERSION,'3.11.0','version');
 // Règles
 eq(inScope({family:'cctp',name:'CCTP Lot 1.pdf'},null,null,[]),true,'sans onglet : tout');
 eq(inScope({family:'cctp',name:'CCTP Lot 1.pdf'},null,null,['carbon']),false,'CCTP hors Carbone');
