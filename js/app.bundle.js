@@ -1,9 +1,9 @@
-/* ExtracTerre bundled runtime v3.9.0 - compatible file:// and GitHub Pages */
+/* ExtracTerre bundled runtime v3.10.0 - compatible file:// and GitHub Pages */
 (function(){
 'use strict';
 
 /* ---- config.js ---- */
-const APP_VERSION='3.9.0';
+const APP_VERSION='3.10.0';
 const MIN_RETAINED_CONFIDENCE = 0.90;
 const MIN_REVIEW_CONFIDENCE = 0.65;
 const ANALYSIS_MODES = Object.freeze({
@@ -13461,6 +13461,16 @@ async function boxListEvaluation(opDir){
   for(const ev of evs) for await (const [name,h] of ev.handle.entries()){ if(h.kind!=='directory') continue; const kind=boxKindOf(name); if(kind) await bx_files(h,`${ev.name}/${name}`,kind,items,1); }
   return {evaluation:evs.map(e=>e.name).join(' + '),items:boxPrecheck(items).sort((a,b)=>BOX_KINDS.findIndex(k=>k[0]===a.kind)-BOX_KINDS.findIndex(k=>k[0]===b.kind)||b.lastModified-a.lastModified)};
 }
+// v3.10.0 — relecture d'un document de l'import massif : fichier relu dans Box à la demande (« Voir la page »), jamais gardé.
+// folder = dossier de l'opération sous « 1 BEE Contrats » (archives comprises), rel = chemin du fichier dans ce dossier.
+async function bx_walk(dir,path){ let h=dir; for(const part of String(path).split('/').filter(Boolean)) h=await h.getDirectoryHandle(part); return h; }
+async function boxOpenFile(root,{folder='',rel='',contract=''}={}){
+  const parts=String(rel).split('/').filter(Boolean), name=parts.pop(); if(!name) return null;
+  const tries=[]; if(!folder) tries.push(async()=>root); if(folder){ tries.push(()=>bx_walk(root,folder)); for(const a of BOX_ARCHIVE_DIRS) tries.push(()=>bx_walk(root,`${a}/${folder}`)); }
+  if(contract) tries.push(async()=>{ const op=await boxFindOperation(root,contract); if(!op) throw new Error('absent'); return op.handle; });
+  for(const t of tries){ try{ const dir=await bx_walk(await t(),parts.join('/')); return await (await dir.getFileHandle(name)).getFile(); }catch{} }
+  return null;
+}
 
 /* ---- suivi-sources.js ---- */
 // ExtracTerre v2.24.0 — espace « Import massif & suivi des sources ».
@@ -16099,8 +16109,24 @@ function betaRenderOcrTextLayer(words,sourceWidth,sourceHeight,viewport){
     const span=document.createElement('span');span.className='beta-pdf-text-item beta-pdf-ocr-item';span.textContent=text;span.dataset.itemIndex=String(i);span.dataset.source='ocr';span.dataset.confidence=String(Number(word.confidence)||0);layer.appendChild(span);betaSetTextSpanGeometry(span,{left,top,width:Math.max(2,width),height:Math.max(4,height)});
   }
 }
+// v3.10.0 — documents de l'import massif (fichier non conservé) : relus dans Box au clic sur « Voir la page », puis libérés à la
+// fermeture de la fenêtre de vérification (ou au changement de document) pour ne pas encombrer la mémoire.
+async function boxLoadDocFile(doc){
+  if(doc?.file) return true; if(!boxSupported()) return false;
+  const p=state.projects.find(x=>(x.docs||[]).includes(doc))||activeProject();
+  const loc=doc.importKey?{folder:p?.importFolder||'',rel:String(doc.importKey).split('|').slice(1).join('|'),contract:p?.importContract||String(doc.importKey).split('|')[0]}:{rel:doc.relativePath||'',contract:p?.importContract||''};
+  if(!loc.rel||!loc.rel.includes('/')&&!loc.folder) return false;
+  betaPdfStatus('Chargement du document depuis Box…');
+  let root=await boxSavedRoot();
+  if(!root||!(await boxEnsureAccess(root))){ toast('Choisissez le dossier « 1 BEE Contrats » (Box › 2 PRODUCTION EVALUATION) pour afficher le document.','info'); try{ root=await boxPickRoot(); }catch{ return false; } }
+  const f=await boxOpenFile(root,loc); if(!f) return false;
+  doc.file=f; doc._boxTransient=true; return true;
+}
+function releaseBoxLoadedFiles(keepId=''){ for(const p of state.projects) for(const d of p.docs||[]) if(d._boxTransient&&d.id!==keepId){ d.file=null; delete d._boxTransient; } }
 async function betaEnsurePdf(doc){
-  if(!doc?.file) throw new Error('Le PDF doit être redéposé pour permettre le surlignage visuel.');
+  if(betaPdfPreviewState.pdf&&betaPdfPreviewState.docId===doc?.id)return betaPdfPreviewState.pdf;
+  releaseBoxLoadedFiles(doc?.id||'');
+  if(!doc?.file&&!(await boxLoadDocFile(doc))) throw new Error(doc?.importKey?'Document introuvable dans Box (dossier « 1 BEE Contrats ») : vérifiez que Box Drive est synchronisé.':'Le PDF doit être redéposé pour permettre le surlignage visuel.');
   if(!globalThis.pdfjsLib) throw new Error('PDF.js n’est pas chargé.');
   if(betaPdfPreviewState.pdf&&betaPdfPreviewState.docId===doc.id)return betaPdfPreviewState.pdf;
   await disposeBetaPdfPreview({keepOcr:true});
@@ -16114,7 +16140,9 @@ async function renderBetaPdfPage({forceMode='native'}={}){
   if(!betaLearningIsPdf(doc)){
     stage.hidden=true; fallback.hidden=false; renderBetaLearningTextFallback(doc,pageNo); betaPdfStatus(betaLearningIsSpreadsheet(doc)?'Mode tableur : cliquez une cellule ou sélectionnez son contenu.':'Mode texte : ce document n’est pas un PDF.','ok'); return;
   }
-  if(!doc.file){ stage.hidden=true; fallback.hidden=false; fallback.innerHTML='<div class="empty-small">Le PDF a été restauré depuis une session précédente. Redéposez le fichier pour surligner directement dans la page.</div>'; betaPdfStatus('PDF à redéposer','warn'); return; }
+  if(!doc.file){ releaseBoxLoadedFiles(doc.id); let ok=false; try{ ok=await boxLoadDocFile(doc); }catch(err){ console.warn('Chargement Box',err); }
+    if(betaLearningDoc()!==doc){ return; }
+    if(!ok){ stage.hidden=true; fallback.hidden=false; fallback.innerHTML=`<div class="empty-small">${doc.importKey?'Document introuvable dans Box : vérifiez que Box Drive est synchronisé et que le dossier « 1 BEE Contrats » est bien choisi.':'Le PDF a été restauré depuis une session précédente. Redéposez le fichier pour surligner directement dans la page.'}</div>`; betaPdfStatus(doc.importKey?'Document Box introuvable':'PDF à redéposer','warn'); return; } }
   try{
     try{betaPdfPreviewState.renderTask?.cancel?.();}catch{} betaPdfPreviewState.renderTask=null;
     const pdf=await betaEnsurePdf(doc); const token=++betaPdfPreviewState.renderToken; const p=Math.min(Math.max(1,pageNo),pdf.numPages); betaPdfPreviewState.pageNo=p;
@@ -16234,7 +16262,7 @@ function openBetaErrorDialog(building,field){
   setCorrectionDialogMode();
   if(!ownerBetaEnabled()||!state.result)return; const def=FIELD_MAP[field],ctx=betaResultContext(building,field),dlg=$('#betaErrorDialog'); if(!def||!ctx.row||!dlg)return; const src=ctx.source||{},missing=ctx.value===undefined||ctx.value===null||ctx.value===''; $('#betaErrorTitle').textContent=missing?'Renseigner une donnée manquante':'Corriger une donnée'; $('#betaErrorIntro').textContent=missing?'Choisissez la pièce puis surlignez directement la donnée correcte dans la page PDF. Utilisez l’OCR uniquement si la couche texte du PDF est mauvaise.':'Choisissez la pièce puis surlignez directement la bonne donnée dans la page PDF. ExtracTerre mémorisera le texte et sa position exacte.'; $('#betaErrorField').textContent=def.label||field;$('#betaErrorBuilding').textContent=building||'Bâtiment unique';$('#betaErrorDetected').textContent=missing?'Donnée vide':formatValue(ctx.value);$('#betaErrorSource').textContent=src.fileName?`${src.fileName}${src.page?` · p.${src.page}`:''}${Number.isFinite(src.confidence)?` · ${Math.round(src.confidence*100)} %`:''}`:'Aucune source retenue';$('#betaErrorExcerpt').textContent=src.excerpt||'Aucun extrait source disponible.';betaSetExactValueFromSelection('');$('#betaErrorReason').value=missing?'missing_data':'wrong_value';$('#betaErrorComment').value='';$('#betaApplyCorrection').checked=true;$('#betaErrorFeedback').textContent='';dlg.dataset.building=building;dlg.dataset.field=field;dlg.dataset.wasMissing=missing?'1':'0';betaLearningSelection=null;dlg.showModal();syncBetaLearningDocument(src.docId||'',src.page||null);
 }
-function closeBetaErrorDialog(){ const dlg=$('#betaErrorDialog');if(dlg?.open)dlg.close();betaLearningSelection=null;disposeBetaPdfPreview();setCorrectionDialogMode(); }
+function closeBetaErrorDialog(){ const dlg=$('#betaErrorDialog');if(dlg?.open)dlg.close();betaLearningSelection=null;disposeBetaPdfPreview();releaseBoxLoadedFiles();setCorrectionDialogMode(); }
 async function submitBetaError(){
   if(!ownerBetaEnabled())return; const dlg=$('#betaErrorDialog'),building=dlg?.dataset.building||'',field=dlg?.dataset.field||'',def=FIELD_MAP[field],ctx=betaResultContext(building,field);if(!dlg||!def||!ctx.row)return; const raw=($('#betaErrorCorrectValue')?.value||'').trim();let correctedValue=null,hasCorrection=!!raw;if(hasCorrection){if(def.type==='number'){const n=betaParseCorrectedNumber(raw);if(n===null){$('#betaErrorFeedback').textContent='La bonne valeur doit être numérique pour ce champ.';return;}correctedValue=n;}else correctedValue=field==='window_glazing'?(normalizeGlazingType(raw)||raw):raw;}if(!hasCorrection&&dlg.dataset.wasMissing==='1'){ $('#betaErrorFeedback').textContent='Pour renseigner une donnée vide, surlignez ou saisissez la bonne valeur.';return;} const src=ctx.source||{},chosenDoc=betaLearningDoc(),reason=$('#betaErrorReason')?.value||'other',comment=($('#betaErrorComment')?.value||'').trim(),loc=betaLearningSelection?{...betaLearningSelection}:null;
   const payload={beta:true,learningLocation:true,field,fieldLabel:def.label||field,building,wasMissing:dlg.dataset.wasMissing==='1',detectedValue:ctx.value??null,correctedValue:hasCorrection?correctedValue:null,hasCorrectedValue:hasCorrection,reason,comment,sourceDocument:src.fileName||'',sourceDocId:src.docId||'',sourcePage:src.page||null,sourceConfidence:Number.isFinite(src.confidence)?src.confidence:null,sourceMethod:src.method||'',sourceExcerpt:src.excerpt||'',sourceBuilding:src.originalBuilding||src.building||'',selectedSourceDocument:loc?.document||chosenDoc?.name||'',selectedSourceDocId:loc?.docId||chosenDoc?.id||'',selectedSourceDocType:loc?.docType||chosenDoc?.type||'',selectedSourcePage:loc?.page||Number($('#betaLearningPage')?.value)||null,highlight:loc,operation:activeProject()?.operationName||state.result?.operation||'',resultView:activeProject()?.resultView||'generic'};
@@ -17438,7 +17466,7 @@ function wire(){
   const journalConfigClear=$('#journalConfigClear'); if(journalConfigClear) journalConfigClear.onclick=()=>{ clearRemoteJournalConfig(); const cfg=getRemoteJournalConfig(); $('#journalSupabaseUrl').value=cfg.supabaseUrl||''; $('#journalSupabaseKey').value=cfg.supabaseAnonKey||''; const fb=$('#journalConfigFeedback'); if(fb){fb.textContent=cfg.configured?'Configuration du site restaurée.':'Configuration locale supprimée. Aucun journal partagé configuré dans le site.';fb.className='journal-config-feedback';} refreshJournalUi(); };
   const packClose=$('#journalPackPasswordClose'); if(packClose) packClose.onclick=()=>$('#journalPackPasswordDialog')?.close();
   const packSubmit=$('#journalPackPasswordSubmit'); if(packSubmit) packSubmit.onclick=()=>submitJournalPackPassword();
-  const betaClose=$('#betaErrorClose'); if(betaClose) betaClose.onclick=closeBetaErrorDialog; const betaCancel=$('#betaErrorCancel'); if(betaCancel) betaCancel.onclick=closeBetaErrorDialog; const betaSubmit=$('#betaErrorSubmit'); if(betaSubmit) betaSubmit.onclick=submitBetaError; const betaDoc=$('#betaLearningDocument'); if(betaDoc) betaDoc.onchange=renderBetaLearningPage; const betaPage=$('#betaLearningPage'); if(betaPage) betaPage.onchange=renderBetaLearningPage; const betaPrev=$('#betaPrevPage'); if(betaPrev) betaPrev.onclick=()=>changeBetaLearningPage(-1); const betaNext=$('#betaNextPage'); if(betaNext) betaNext.onclick=()=>changeBetaLearningPage(1); const betaHighlight=$('#betaUseHighlight'); if(betaHighlight) betaHighlight.onclick=captureBetaLearningSelection; const betaOcr=$('#betaRunPageOcr'); if(betaOcr) betaOcr.onclick=runBetaPageOcr; const betaNative=$('#betaUseNativeText'); if(betaNative) betaNative.onclick=restoreBetaNativeText; const betaLayer=$('#betaPdfTextLayer'); if(betaLayer) betaLayer.addEventListener('mouseup',()=>{const sel=globalThis.getSelection?.(); if(sel&&!sel.isCollapsed&&betaLayer.contains(sel.anchorNode)) captureBetaLearningSelection();}); const betaFallback=$('#betaLearningText'); if(betaFallback) betaFallback.addEventListener('mouseup',()=>{const sel=globalThis.getSelection?.(); if(sel&&!sel.isCollapsed&&betaFallback.contains(sel.anchorNode)) captureBetaLearningSelection();}); const betaExact=$('#betaErrorCorrectValue'); if(betaExact) betaExact.addEventListener('input',()=>{betaExact.classList.remove('beta-value-from-highlight');betaExact.dataset.fromHighlight='0';const hint=$('#betaExactValueHint');if(hint){hint.textContent='Valeur modifiée manuellement.';hint.classList.remove('ok');}}); const betaDlg=$('#betaErrorDialog'); if(betaDlg) betaDlg.addEventListener('click',e=>{if(e.target===betaDlg) closeBetaErrorDialog();});
+  const betaClose=$('#betaErrorClose'); if(betaClose) betaClose.onclick=closeBetaErrorDialog; const betaCancel=$('#betaErrorCancel'); if(betaCancel) betaCancel.onclick=closeBetaErrorDialog; const betaSubmit=$('#betaErrorSubmit'); if(betaSubmit) betaSubmit.onclick=submitBetaError; const betaDoc=$('#betaLearningDocument'); if(betaDoc) betaDoc.onchange=renderBetaLearningPage; const betaPage=$('#betaLearningPage'); if(betaPage) betaPage.onchange=renderBetaLearningPage; const betaPrev=$('#betaPrevPage'); if(betaPrev) betaPrev.onclick=()=>changeBetaLearningPage(-1); const betaNext=$('#betaNextPage'); if(betaNext) betaNext.onclick=()=>changeBetaLearningPage(1); const betaHighlight=$('#betaUseHighlight'); if(betaHighlight) betaHighlight.onclick=captureBetaLearningSelection; const betaOcr=$('#betaRunPageOcr'); if(betaOcr) betaOcr.onclick=runBetaPageOcr; const betaNative=$('#betaUseNativeText'); if(betaNative) betaNative.onclick=restoreBetaNativeText; const betaLayer=$('#betaPdfTextLayer'); if(betaLayer) betaLayer.addEventListener('mouseup',()=>{const sel=globalThis.getSelection?.(); if(sel&&!sel.isCollapsed&&betaLayer.contains(sel.anchorNode)) captureBetaLearningSelection();}); const betaFallback=$('#betaLearningText'); if(betaFallback) betaFallback.addEventListener('mouseup',()=>{const sel=globalThis.getSelection?.(); if(sel&&!sel.isCollapsed&&betaFallback.contains(sel.anchorNode)) captureBetaLearningSelection();}); const betaExact=$('#betaErrorCorrectValue'); if(betaExact) betaExact.addEventListener('input',()=>{betaExact.classList.remove('beta-value-from-highlight');betaExact.dataset.fromHighlight='0';const hint=$('#betaExactValueHint');if(hint){hint.textContent='Valeur modifiée manuellement.';hint.classList.remove('ok');}}); const betaDlg=$('#betaErrorDialog'); if(betaDlg) betaDlg.addEventListener('click',e=>{if(e.target===betaDlg) closeBetaErrorDialog();}); if(betaDlg) betaDlg.addEventListener('close',()=>{ disposeBetaPdfPreview(); releaseBoxLoadedFiles(); });
   const packInput=$('#journalPackPassword'); if(packInput) packInput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();submitJournalPackPassword();}});
   window.addEventListener('extracterre-journal-sync',e=>{ lastJournalSyncAt=Date.now(); refreshJournalUi(); });
   $('#exportBtn').onclick=openExportDialog; $('#archivesBtn')?.addEventListener('click',openArchivesDialog); $('#exportSessionBtn')?.addEventListener('click',()=>exportSessionJson().catch(err=>{ console.error(err); toast(`Export de la session impossible : ${err?.message||err}`,'error'); setLocalSaveUi('Prêt',lastLocalSaveAt); })); $('#importSessionInput')?.addEventListener('change',async e=>{ const fs=[...(e.target.files||[])].sort((a,b)=>a.name.localeCompare(b.name,'fr',{numeric:true})); e.target.value=''; for(const f of fs) await importSessionJson(f); /* v2.39.1 — plusieurs parties d'une session */ });

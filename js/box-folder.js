@@ -71,3 +71,13 @@ export async function boxListEvaluation(opDir){
   for(const ev of evs) for await (const [name,h] of ev.handle.entries()){ if(h.kind!=='directory') continue; const kind=boxKindOf(name); if(kind) await bx_files(h,`${ev.name}/${name}`,kind,items,1); }
   return {evaluation:evs.map(e=>e.name).join(' + '),items:boxPrecheck(items).sort((a,b)=>BOX_KINDS.findIndex(k=>k[0]===a.kind)-BOX_KINDS.findIndex(k=>k[0]===b.kind)||b.lastModified-a.lastModified)};
 }
+// v3.10.0 — relecture d'un document de l'import massif : fichier relu dans Box à la demande (« Voir la page »), jamais gardé.
+// folder = dossier de l'opération sous « 1 BEE Contrats » (archives comprises), rel = chemin du fichier dans ce dossier.
+async function bx_walk(dir,path){ let h=dir; for(const part of String(path).split('/').filter(Boolean)) h=await h.getDirectoryHandle(part); return h; }
+export async function boxOpenFile(root,{folder='',rel='',contract=''}={}){
+  const parts=String(rel).split('/').filter(Boolean), name=parts.pop(); if(!name) return null;
+  const tries=[]; if(!folder) tries.push(async()=>root); if(folder){ tries.push(()=>bx_walk(root,folder)); for(const a of BOX_ARCHIVE_DIRS) tries.push(()=>bx_walk(root,`${a}/${folder}`)); }
+  if(contract) tries.push(async()=>{ const op=await boxFindOperation(root,contract); if(!op) throw new Error('absent'); return op.handle; });
+  for(const t of tries){ try{ const dir=await bx_walk(await t(),parts.join('/')); return await (await dir.getFileHandle(name)).getFile(); }catch{} }
+  return null;
+}

@@ -1,3 +1,9 @@
+# v3.10.0 — « Voir la page » recharge le document depuis Box
+
+- Documents de l'import massif (fichier non conservé) : au clic sur « Voir la page » (ou au choix du document dans la fenêtre de vérification), le PDF est relu dans Box Drive (« 1 BEE Contrats », dossier de l'opération, archives comprises ; dossier renommé → retrouvé par le n° de contrat). Accès au dossier demandé si Chrome l'a oublié.
+- Le fichier est libéré dès la fermeture de la fenêtre (bouton, clic à côté ou Échap) ou au passage à un autre document : rien n'est gardé en mémoire.
+- Documents introuvables : message explicite au lieu de « PDF à redéposer ».
+
 # v3.9.0 — Aides du questionnaire financier : saisie d'origine et autres dispositifs
 
 - Feuille « Données économiques » : pour chaque aide du catalogue, 3 colonnes de plus après le statut — unité saisie (€, %, € / logement, % de majoration de loyer), valeur saisie, base de la saisie (montant travaux validé, coût total de l'opération, assiette spécifique avec son montant, nombre de logements, loyer annuel de référence). Plusieurs tranches de même unité et même base : valeurs additionnées ; sinon « Plusieurs unités » et le détail en base.
