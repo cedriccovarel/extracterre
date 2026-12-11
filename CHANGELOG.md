@@ -1,3 +1,11 @@
+# v3.14.0 — Regroupement des bâtiments écrits différemment
+
+- Même nom écrit autrement selon le document (espaces, parenthèses, « * », « & » perdus : « Bâtiment 21 T4 ALOT 3 » = « Bâtiment 2 (1*T4 A) LOT 3 ») : regroupé automatiquement si les lettres et chiffres sont strictement identiques (au moins 6).
+- « Bâtiment 2 » seul + une seule version détaillée avec précision entre parenthèses (« Bâtiment 2 (1*T4 A) LOT 3 ») : regroupé automatiquement sous le nom détaillé. Les autres cas (« E » / « E - HIBISCUS », « E » / « E-F », « A » / « A/B ») restent de simples propositions : mesurés comme faux regroupements sur le corpus.
+- Propositions de rapprochement : plus de proposition entre identifiants ou numéros différents (« 1 ↔ 10 », « MI 01-02 ↔ MI 10-11 », « LOT 18 ↔ LOT 59 ») ; jusqu’à 20 affichées (avant 8).
+- Fusions manuelles et bâtiments collés (Salesforce) jamais modifiés. Exemple 00004791 : 32 → 13 bâtiments (10 bâtiments de maisons + collectif + 2 titres de CCTP à supprimer).
+- Mesure sur 2 324 opérations de l’import massif : 86 opérations changent, 18 890 → 18 578 bâtiments (304 écritures + 25 identifiants regroupés, relus) ; propositions 22 691 → 6 620.
+
 # v3.13.2 — « Chercher la valeur dans les documents »
 
 - Dans les opérations archivées, presque toutes les valeurs viennent de l’export Salesforce : pièce et page inconnues, donc pas de « Voir la page ». Le bouton devient alors « 🔎 Chercher la valeur dans les documents » : la valeur est cherchée dans le texte des PDF listés (en local), les pages qui mentionnent le champ d’abord ; la fenêtre ouvre la page trouvée, chaque nouveau clic passe à l’occurrence suivante.

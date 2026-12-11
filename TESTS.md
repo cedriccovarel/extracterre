@@ -1,3 +1,7 @@
+## v3.14.0 — regroupement des bâtiments
+- `test_v3_14_0.mjs` (18 vérifications, noms fictifs) : écritures recollées, nom court → nom détaillé (parenthèses), garde-fous (« 1-2 »/« 12 », « E »/« E-F », précision sans parenthèses, deux versions détaillées, fusion manuelle, collage Salesforce), propositions à numéros différents écartées.
+- Suite complète : aucun nouvel échec par rapport à la v3.13.2 (échecs restants préexistants : numéros de version figés, fichiers de test absents). Parcours Chrome inchangé.
+
 ## v3.13.2 — recherche de la valeur dans les PDF
 - `test_v3_13_2.mjs` (26 vérifications) : formats numériques trouvés / ignorés, texte sans accents, bascule du bouton (Voir la page / Chercher / caché).
 - Chrome, faux Box (PDF renommé, source inconnue) : bouton « Chercher » → page 2 trouvée, reclic → page 2 ; parcours v3.12.0 et v3.13.1 inchangés ; aucune erreur.

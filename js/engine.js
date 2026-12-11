@@ -130,6 +130,26 @@ export function buildBuildingGrouping(docs,rawOccurrences=[],manualOverrides={})
   { const plain=new Map(); for(const n of names){ const k=buildingMergeKey(n); if(k&&/^(?:[a-z]{1,3}\d{0,3}|\d{1,4})$/.test(k)&&!plain.has(buildingCoreId(n))) plain.set(buildingCoreId(n),n); }
     for(const n of names){ if(modes[n]!=='distinct'||aliasMap[n]!==n) continue; const c=buildingQualifiedCore(n); const p=c?plain.get(c):null;
       if(p&&p!==n){ aliasMap[n]=aliasMap[p]||p; modes[n]='auto-qualificatif'; } } }
+  // v3.14.0 — même nom écrit autrement : espaces, parenthèses, « * », « & » perdus ou ajoutés selon le document (« Bâtiment 21 T4
+  // ALOT 3 » = « Bâtiment 2 (1*T4 A) LOT 3 »). Regroupés seulement si les lettres et chiffres sont strictement identiques et au
+  // moins 6 (« Bâtiment 1-2 » et « Bâtiment 12 » restent distincts). Fusions manuelles et collages jamais modifiés.
+  { const fixed=n=>modes[n]==='manual'||modes[n]==='collage';
+    const compact=n=>normalizeText(n).toLowerCase().replace(/^\s*(?:identifiant\s+)?(?:batiment|bâtiment|bat|bât)\.?/i,'').replace(/[^a-z0-9]+/g,'');
+    const byC=new Map(); for(const n of names){ if(fixed(n)) continue; const t=aliasMap[n]; const c=compact(t); if(c.length<6) continue; const set=byC.get(c)||new Set(); set.add(t); byC.set(c,set); }
+    for(const set of byC.values()){ if(set.size<2) continue; const ts=[...set]; const master=ts.find(t=>authoritative.includes(t)&&/[\s(]/.test(t.replace(/^\S+\s+\S+/,'')))||ts.slice().sort((x,y)=>(y.match(/[\s()*&]/g)||[]).length-(x.match(/[\s()*&]/g)||[]).length||x.localeCompare(y))[0];
+      for(const n of names){ if(!fixed(n)&&set.has(aliasMap[n])&&aliasMap[n]!==master){ aliasMap[n]=master; modes[n]='auto-ecriture'; } } } }
+  // v3.14.0 — « Bâtiment 2 » seul et UNE seule version détaillée du même identifiant (« Bâtiment 2 (1*T4 A) LOT 3 ») : même
+  // bâtiment, regroupé sous le nom détaillé quand la précision est entre parenthèses. Plusieurs versions détaillées (« 2 Est », « 2 Ouest ») → rien (rapprochement proposé).
+  { const fixed=n=>modes[n]==='manual'||modes[n]==='collage'; const ID=/^(?:[a-z]{1,3}\d{0,3}|\d{1,4})$/;
+    const targets=unique(names.map(n=>aliasMap[n]));
+    for(const t of targets){ const k=buildingMergeKey(t); if(!k||!ID.test(k)) continue; const id=buildingCoreId(t);
+      if(names.some(n=>aliasMap[n]===t&&fixed(n))) continue;
+      const det=targets.filter(u=>u!==t&&buildingCoreId(u)===id&&buildingMergeKey(u).startsWith(`${k} `)); if(det.length!==1) continue;
+      // précision entre parenthèses juste après l'identifiant (« Bâtiment 2 (1*T4 A) LOT 3 ») : sinon simple proposition
+      // (mesure 2 324 opérations : « E - HIBISCUS », « B-D-E-F », « A/B », « 02_03_07 » seraient de faux regroupements).
+      const after=String(det[0]).replace(/^\s*(?:identifiant\s+)?(?:b[aâ]timent|b[aâ]t)\.?\s*[:\-]?\s*/i,'').replace(/^[A-Za-z]{0,3}\d{0,4}/,''); if(!/^\s*\([^)]*\)/.test(after)) continue;
+      if(names.some(n=>aliasMap[n]===det[0]&&modes[n]==='collage')) continue;
+      for(const n of names) if(aliasMap[n]===t){ aliasMap[n]=det[0]; modes[n]='auto-identifiant'; } } }
   // v2.4.0 — logement isolé (« Logement 30 » d'un DPE ou d'un récapitulatif) rattaché au groupe de logements qui le cite
   // (« Logements 30 et 31 », « Logements 28 à 31 ») quand un seul groupe le contient.
   { const one=n=>{ const m=normalizeText(n).match(/^(?:b[aâ]timent\s+)?(?:logement|lgt|maison)s?\.?\s*n?°?\s*(\d+)$/i); return m?Number(m[1]):null; };
@@ -149,7 +169,13 @@ export function buildBuildingGrouping(docs,rawOccurrences=[],manualOverrides={})
   const suggestions=[];
   for(let i=0;i<canonicalNames.length;i++) for(let j=i+1;j<canonicalNames.length;j++){
     const a=canonicalNames[i], b=canonicalNames[j], score=buildingSimilarity(a,b);
-    if(score>=.72 && (score<.98||buildingMergeKey(a)!==buildingMergeKey(b))) suggestions.push({a,b,score:Math.min(score,.97)});
+    if(!(score>=.72 && (score<.98||buildingMergeKey(a)!==buildingMergeKey(b)))) continue;
+    // v3.14.0 — pas de rapprochement entre identifiants différents (« Bâtiment 1 » ↔ « Bâtiment 10 », « MI 01-02 » ↔ « MI 10-11 »,
+    // « LOT 18 » ↔ « LOT 59 ») : les deux noms portent des numéros et aucun des deux jeux de numéros ne contient l'autre.
+    const ca=buildingCoreId(a), cb=buildingCoreId(b), ID=/^(?:[a-z]{1,3}\d{0,3}|\d{1,4})$/; if(ID.test(ca)&&ID.test(cb)&&ca!==cb) continue;
+    const nums=x=>new Set((normalizeText(x).match(/\d+/g)||[]).map(Number)); const na=nums(a), nb=nums(b);
+    if(na.size&&nb.size&&![...na].every(v=>nb.has(v))&&![...nb].every(v=>na.has(v))) continue;
+    suggestions.push({a,b,score:Math.min(score,.97)});
   }
   suggestions.sort((a,b)=>b.score-a.score);
   const aliases=names.map(source=>({source,target:aliasMap[source]||source,mode:modes[source]||'distinct'}));

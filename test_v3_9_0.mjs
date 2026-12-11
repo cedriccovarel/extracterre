@@ -6,7 +6,7 @@ import {analyzeEconomicData,ECONOMIC_FIELDS,ECONOMIC_FIELD_MAP} from './js/econo
 import {readFile} from './js/readers.js';
 import {classifyDocument} from './js/classifier.js';
 let n=0; const eq=(a,b,m)=>{ assert.deepEqual(a,b,m); n++; }; const ok=(v,m)=>{ assert.ok(v,m); n++; };
-eq(APP_VERSION,'3.13.2','version');
+eq(APP_VERSION,'3.14.0','version');
 ok(ECONOMIC_FIELD_MAP.aid_region_unit&&ECONOMIC_FIELD_MAP.aid_region_input.type==='number'&&ECONOMIC_FIELD_MAP.aid_region_base.type==='text','3 colonnes de saisie par aide');
 ok(ECONOMIC_FIELD_MAP.aid_other_names,'colonne des autres dispositifs');
 const ids=ECONOMIC_FIELDS.map(f=>f.key); eq(ids.indexOf('aid_region_unit'),ids.indexOf('aid_region_status')+1,'saisie juste après le statut');
