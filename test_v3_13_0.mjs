@@ -4,14 +4,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {APP_VERSION} from './js/config.js';
 let n=0; const eq=(a,b,m)=>{ assert.deepEqual(a,b,m); n++; }; const ok=(v,m)=>{ assert.ok(v,m); n++; };
-eq(APP_VERSION,'3.13.0','version');
+eq(APP_VERSION,'3.13.1','version');
 const app=fs.readFileSync('js/app.js','utf8'), html=fs.readFileSync('index.html','utf8');
 ok(/pdf\.js\/3\.11\.174\/pdf\.min\.js/.test(html),'pdf.js inchangé');
 const grab=name=>{ const i=app.indexOf(`function ${name}(`); assert.ok(i>=0,name); let d=0,j=app.indexOf('{',app.indexOf(')',i)); for(;j<app.length;j++){ if(app[j]==='{') d++; else if(app[j]==='}'&&--d===0) break; } return app.slice(app.lastIndexOf('\n',i)+1,j+1); };
-const src=['betaBoxReadable','betaLearningDocs','betaDocPages','betaLearningDoc','renderBetaLearningPage'].map(grab).join('\n');
+const src="let betaBoxExtra={projectId:'',docs:[],state:''};\n"+['betaBoxReadable','betaLearningDocs','betaDocPages','betaLearningDoc','renderBetaLearningPage'].map(grab).join('\n');
 const make=(docs,{box=true,ensure}={})=>{ const els={betaLearningDocument:{value:''},betaLearningPage:{value:'',innerHTML:'',dataset:{},get options(){ return [...this.innerHTML.matchAll(/value="(\d+)"/g)].map(m=>({value:m[1]})); }},betaLearningMeta:{textContent:''},betaPdfViewport:{hidden:false},betaLearningText:{hidden:true,innerHTML:''}};
   const $=s=>s.startsWith('#')?els[s.slice(1)]:null; const status=[]; let rendered=0;
-  const env={$,activeProject:()=>({docs}),boxSupported:()=>box,betaPdfStatus:(t)=>status.push(t),betaEnsurePdf:ensure||(async()=>({numPages:3})),escapeHtml:s=>String(s),
+  const env={$,activeProject:()=>({id:'p1',docs}),boxSupported:()=>box,betaPdfStatus:(t)=>status.push(t),betaEnsurePdf:ensure||(async()=>({numPages:3})),escapeHtml:s=>String(s),
     betaLearningIsSpreadsheet:()=>false,betaLearningIsPdf:d=>/\.pdf$/i.test(d.name),updateBetaPageNavState:()=>{},betaPdfPreviewState:{},renderBetaPdfPage:async()=>{rendered++;}};
   const f=new Function(...Object.keys(env),src+';return {betaBoxReadable,betaLearningDocs,betaDocPages,renderBetaLearningPage};')(...Object.values(env));
   return {...f,els,status,get rendered(){return rendered;}}; };

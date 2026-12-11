@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {APP_VERSION} from './js/config.js';
 let n=0; const eq=(a,b,m)=>{ assert.deepEqual(a,b,m); n++; }; const ok=(v,m)=>{ assert.ok(v,m); n++; };
-eq(APP_VERSION,'3.13.0','version');
+eq(APP_VERSION,'3.13.1','version');
 const html=fs.readFileSync('index.html','utf8'); const dlg=html.slice(html.indexOf('<dialog id="helpDialog"'),html.indexOf('</dialog>',html.indexOf('<dialog id="helpDialog"')));
 ok(/<h2>Aide \/ FAQ<\/h2>/.test(dlg),'titre Aide / FAQ');
 eq((dlg.match(/<details/g)||[]).length,5,'5 rubriques');

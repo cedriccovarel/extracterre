@@ -1,3 +1,10 @@
+# v3.13.1 — Correction : documents de l’opération lus dans Box même sans liste de documents
+
+- La v3.13.0 ne couvrait que les opérations rouvertes qui gardaient leur liste de documents. Or la plupart des opérations archivées (2 711 sur 4 394) n’en ont pas : leurs valeurs viennent de Salesforce. La fenêtre « Corriger une donnée » restait donc vide.
+- Désormais, si l’opération n’a aucun document lisible, la fenêtre cherche le dossier du contrat dans Box (« 1 BEE Contrats », mêmes règles que « Charger depuis Box » : Évaluation › CCTP / carbone / thermique) et liste ses PDF (mention « · Box »). Lecture seule : rien n’est ajouté à l’opération ni sauvegardé ; liste libérée à la fermeture.
+- « Voir la page » retrouve aussi la pièce par son nom de fichier (pour les valeurs dont le document n’est plus dans la liste).
+- Messages clairs : pas de dossier pour le contrat, dossier sans PDF, choix du dossier annulé.
+
 # v3.13.0 — Correction d’une opération rouverte : documents relus dans Box
 
 - Fenêtre « Corriger une donnée » sur une opération rouverte (archives, import massif) : le texte des pages n’étant pas conservé, la liste des pièces était vide. Les PDF retrouvables dans Box (clé d’import ou chemin de dossier) sont désormais proposés (mention « · Box »), relus automatiquement dans Box à l’affichage, avec leur nombre de pages lu dans le PDF ; « Voir la page » y mène aussi.

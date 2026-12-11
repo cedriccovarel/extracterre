@@ -1,3 +1,7 @@
+## v3.13.1 — PDF du dossier Box de l’opération (opération sans liste de documents)
+- `test_v3_13_1.mjs` (17 vérifications, Box simulé) : PDF listés avec leur type, tableurs exclus, documents de l’opération prioritaires, bouton trouvé par nom, échecs (dossier absent, annulation, sans PDF, sans contrat), rien de sauvegardé.
+- Vérifié dans Chrome, de bout en bout, avec un faux dossier « 1 BEE Contrats » (stockage privé du navigateur) : opération sans document + contrat 00099999 → pièce « · Box » listée, pages 1–2, ouverture page 2, « Voir la page » ; parcours v3.12.0 inchangé ; aucune erreur, envois externes bloqués.
+
 ## v3.13.0 — documents relus dans Box (opération rouverte)
 - `test_v3_13_0.mjs` (12 vérifications, données fictives) : pièces proposées (PDF sans texte + clé ou chemin, pas les tableurs ni les fichiers sans dossier, pas sans accès aux dossiers), chargement Box puis pages 1..N, page de la source conservée, échec Box → message, rien de sauvegardé.
 - Vérifié dans Chrome : parcours v3.12.0 inchangé (ouverture page 2, « Voir la page »). Le chargement Box réel n’est pas simulable sans Box Drive (sélecteur de dossier).
