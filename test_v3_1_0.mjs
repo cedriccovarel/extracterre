@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import {APP_VERSION} from './js/config.js';
 import {serializeProjectFull,hydrateProjectFull} from './js/persistence.js';
 let n=0; const eq=(a,b,m)=>{ assert.deepEqual(a,b,m); n++; };
-eq(APP_VERSION,'3.11.0','version');
+eq(APP_VERSION,'3.11.1','version');
 const full=serializeProjectFull({id:'p1',sessionTab:'tab-neuf',docs:[]});
 eq(full.sessionTab,'tab-neuf','onglet sérialisé');
 eq(serializeProjectFull({id:'p2',docs:[]}).sessionTab,'','sans onglet : seulement « Toutes »');

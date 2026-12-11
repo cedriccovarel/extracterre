@@ -1636,3 +1636,16 @@ table.op-list{width:100%;min-width:900px;font-size:13px}
 @media (max-width:1180px){.ux-header .ux-header-center.cmdbar{grid-column:1/-1;order:3;max-width:none;margin:8px 0 0}.cmd-kbd{display:none}}
 .list-actions .op-tile.action strong{font-size:14px;letter-spacing:0}.list-actions .op-tile.action .op-tile-plus{margin:0}
 .ux-header{overflow:visible}
+
+/* v3.11.1 — Aide / FAQ : fonctionnement, confidentialité, organigramme */
+.ux-help-dialog{max-width:900px}.ux-help-shell{max-height:calc(100vh - 40px);overflow:auto}
+.ux-faq{margin-top:16px;display:grid;gap:10px}
+.ux-faq-lead{padding:14px 16px;border-radius:12px;background:#eef8f2;border:1px solid #cfe6d9}.ux-faq-lead strong{color:#0b6748}.ux-faq-lead p{margin:6px 0 10px;color:#2f3f38;line-height:1.55;font-size:13px}
+.ux-faq-orga{display:inline-flex;text-decoration:none}
+.ux-faq details{border:1px solid #e5ede8;border-radius:12px;background:#f7faf8;padding:0 14px}.ux-faq details[open]{padding-bottom:12px}
+.ux-faq summary{cursor:pointer;padding:12px 0;font-weight:700;color:#0b6748;font-size:14px}
+.ux-faq p,.ux-faq li{color:#3d4b45;line-height:1.55;font-size:12.5px}.ux-faq ol,.ux-faq ul{margin:0;padding-left:20px}.ux-faq code{font-size:12px}
+.ux-faq-table{width:100%;border-collapse:collapse;font-size:12.5px;background:#fff;border-radius:10px;overflow:hidden}
+.ux-faq-table th{text-align:left;background:#e6f2ec;color:#0b6748;padding:8px 10px}.ux-faq-table td{padding:8px 10px;border-top:1px solid #e6ede9;vertical-align:top;line-height:1.5;color:#3d4b45}
+.ux-faq-table td:first-child{width:28%}.ux-faq-table td.ok{background:#f1faf4}.ux-faq-table td.warn{background:#fff8ec}
+.ux-faq-note{margin-top:10px!important}

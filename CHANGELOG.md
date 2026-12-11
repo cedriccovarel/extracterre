@@ -1,3 +1,9 @@
+# v3.11.1 — Aide / FAQ : fonctionnement et confidentialité
+
+- La fenêtre « Aide / FAQ » explique le fonctionnement (classement, lecture, parseurs, priorité des sources, preuve), les deux façons d’analyser (import massif, page) et, situation par situation, ce qui sort ou non de la machine (import massif et mode Local : aucun document ni contenu ; mode Auto + Cloud : PDF ≥ 6 Mo ; IA en ligne ; journal d’amélioration ; géolocalisation IGN ; registre chiffré).
+- Lien vers l’organigramme des sources et des parseurs (docs/aide/organigramme-sources-parseurs.html, v3.11.0).
+- Aucun changement de comportement de l’analyse.
+
 # v3.11.0 — Export Salesforce « administratif seulement »
 
 - Fenêtre « Export Salesforce » : nouvelle case « N’utiliser l’export que pour les données administratives et le nombre / nom des bâtiments certifiés » (mémorisée sur le poste).

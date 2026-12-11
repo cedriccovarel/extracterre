@@ -11,16 +11,16 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="styles.css?v=3.11.0">
-  <script defer src="js/journal-config.js?v=3.11.0"></script>
-  <script defer src="js/security.js?v=3.11.0"></script>
+  <link rel="stylesheet" href="styles.css?v=3.11.1">
+  <script defer src="js/journal-config.js?v=3.11.1"></script>
+  <script defer src="js/security.js?v=3.11.1"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-  <script defer src="js/cloud-config.js?v=3.11.0"></script>
-  <script defer src="js/app.bundle.js?v=3.11.0"></script>
+  <script defer src="js/cloud-config.js?v=3.11.1"></script>
+  <script defer src="js/app.bundle.js?v=3.11.1"></script>
 </head>
 <body class="auth-locked">
 <noscript><div class="auth-noscript">JavaScript est nécessaire pour ouvrir ExtracTerre.</div></noscript>
@@ -62,7 +62,7 @@
       <span class="ux-app-label">Analyse documentaire bâtiment</span>
       <button class="ux-mini-btn" id="sourcesBtn" type="button" title="Import massif depuis Box et registre des documents : traités, nouveaux, modifiés, disparus, à vérifier">📂 <span>Import massif</span></button>
       <button class="ux-mini-btn" id="miniWindowBtn" type="button" title="Mini-fenêtre flottante qui reste au premier plan (ex. au-dessus de Salesforce) : opération active, état, dépôt de fichiers" aria-label="Ouvrir la mini-fenêtre flottante">⧉ <span>Mini-fenêtre</span></button>
-      <span class="ux-version-chip" id="version">v3.11.0</span>
+      <span class="ux-version-chip" id="version">v3.11.1</span>
     </div>
   </header>
 
@@ -537,7 +537,7 @@
 
 <dialog id="cloudDialog" class="search-integrate-dialog cloud-dialog">
   <div class="search-integrate-shell">
-    <div class="search-integrate-head"><div><span class="ux-eyebrow">ExtracTerre v3.11.0</span><h3>Connexion au traitement Cloud</h3></div><button id="cloudDialogClose" class="icon-btn" type="button">×</button></div>
+    <div class="search-integrate-head"><div><span class="ux-eyebrow">ExtracTerre v3.11.1</span><h3>Connexion au traitement Cloud</h3></div><button id="cloudDialogClose" class="icon-btn" type="button">×</button></div>
     <div class="search-integrate-body cloud-dialog-body">
       <p>Cette connexion sert uniquement à autoriser l’envoi temporaire des PDF vers le bucket privé Supabase et le worker GitHub.</p>
       <label>Adresse e-mail<input id="cloudEmail" type="email" autocomplete="username" placeholder="prenom.nom@prestaterre.eu"></label>
@@ -558,7 +558,61 @@
 
 <dialog id="helpDialog" class="ux-help-dialog">
   <div class="ux-help-shell">
-    <div class="ux-help-head"><div><span class="ux-eyebrow">ExtracTerre</span><h2>Aide rapide</h2></div><button id="helpDialogClose" class="icon-btn" type="button" onclick="document.getElementById('helpDialog').close()">×</button></div>
+    <div class="ux-help-head"><div><span class="ux-eyebrow">ExtracTerre</span><h2>Aide / FAQ</h2></div><button id="helpDialogClose" class="icon-btn" type="button" onclick="document.getElementById('helpDialog').close()">×</button></div>
+    <div class="ux-faq">
+      <div class="ux-faq-lead">
+        <strong>En bref</strong>
+        <p>Avec l’<b>import massif</b> (service sur le Mac) ou la page réglée en mode <b>Local</b>, <b>aucun document, aucun texte de document et aucune valeur lue ne sort de la machine</b> : la lecture, l’OCR et l’extraction se font sur l’ordinateur. Les seules sorties possibles sont listées ci-dessous, avec ce qu’elles contiennent exactement et comment les couper.</p>
+        <a class="btn primary ux-faq-orga" href="docs/aide/organigramme-sources-parseurs.html" target="_blank" rel="noopener">📊 Organigramme des sources et des parseurs</a>
+      </div>
+
+      <details open><summary>Comment fonctionne ExtracTerre ?</summary>
+        <ol>
+          <li><b>Classement</b> : chaque fichier reçoit une famille documentaire (RSET, CCTP, étude thermique, plan, DPGF…) d’après son dossier, son nom et sa première page.</li>
+          <li><b>Lecture</b> : texte des PDF (pdf.js), OCR des pages scannées (Tesseract, sur la machine), XML RSET / RSEE / RSEnv, tableurs Excel.</li>
+          <li><b>Extraction</b> : un parseur spécialisé par famille cherche les libellés, tableaux et balises XML de chaque champ.</li>
+          <li><b>Choix de la valeur</b> : quand plusieurs documents donnent un champ, l’ordre de priorité des sources départage (voir l’organigramme).</li>
+          <li><b>Preuve</b> : chaque valeur garde son fichier, sa page et l’extrait lu ; vous corrigez ou validez avant l’export.</li>
+        </ol>
+        <p>Les <b>plans</b> ne sont pas lus : ils partent dans <b>Ashton</b> (métrés). Les FDES sont ignorées.</p>
+      </details>
+
+      <details><summary>Les deux façons d’analyser</summary>
+        <p><b>Import massif</b> (recommandé pour les séries de contrats) : vous collez la liste des contrats dans « Suivi des sources → Nouvelle analyse ». Le service installé sur le Mac lit les dossiers Box <b>déjà synchronisés sur le disque</b> (Box Drive), analyse tout en local, range les résultats dans le dossier de travail (<code>~/ExtracTerre-import</code> : archives, rapports), puis la page charge les tuiles. Un rapport de fin vous est envoyé par iMessage.</p>
+        <p><b>Page ExtracTerre</b> : vous déposez les fichiers d’une opération dans le navigateur ; l’analyse tourne dans le navigateur. Le mode d’exécution (onglet <b>Cloud</b>) décide si les gros PDF restent sur la machine.</p>
+      </details>
+
+      <details open><summary>Où vont les fichiers ? (confidentialité)</summary>
+        <table class="ux-faq-table">
+          <thead><tr><th>Situation</th><th>Ce qui sort de la machine</th></tr></thead>
+          <tbody>
+            <tr><td><b>Import massif</b></td><td class="ok">✅ <b>Aucun document ni contenu.</b> Lecture, OCR et extraction sur le Mac. Deux sorties sans contenu de document : le <b>registre de suivi</b> (voir plus bas, chiffré) et le <b>rapport iMessage</b> (numéros de contrats et compteurs, via Apple).</td></tr>
+            <tr><td><b>Page, mode Local</b></td><td class="ok">✅ <b>Aucun document ni contenu.</b> Tout est lu dans le navigateur.</td></tr>
+            <tr><td><b>Page, mode Auto</b> (réglage par défaut) et compte Cloud connecté</td><td class="warn">⚠️ Les <b>PDF de 6 Mo et plus</b> sont envoyés pour l’OCR dans un stockage Supabase privé, puis lus par un worker GitHub privé. Le fichier est <b>effacé après lecture</b> ; le <b>nom du fichier et le résultat de lecture</b> restent dans la table des tâches Supabase. Sans connexion Cloud, rien ne part.</td></tr>
+            <tr><td><b>Assistance IA</b></td><td><b>Désactivée par défaut.</b> En mode <b>local (Ollama)</b> : rien ne sort. En mode en ligne (ChatGPT, Gemini, Claude) : des extraits de pages (6 pages maximum par document) sont envoyés au fournisseur choisi.</td></tr>
+            <tr><td><b>Journal d’amélioration</b></td><td class="warn">⚠️ <b>Actif dès que vous êtes connecté à ExtracTerre</b> : vos corrections, validations et refus sont envoyés au journal partagé (Supabase) avec le nom de l’opération, la valeur lue et corrigée, le nom du fichier source, la page et l’extrait de texte concerné. Pas le document lui-même.</td></tr>
+            <tr><td><b>Géolocalisation</b></td><td>L’<b>adresse</b> de l’opération est envoyée au service public de l’IGN (Géoplateforme) pour obtenir ses coordonnées. Rien d’autre.</td></tr>
+            <tr><td><b>Registre de l’import massif</b></td><td>Une ligne par fichier et par opération sur Supabase, <b>chiffrée</b> (AES-256) avec votre phrase secrète gardée dans le trousseau du Mac ; contrats et chemins remplacés par des empreintes. En clair : seulement le type de document, le statut et des dates.</td></tr>
+          </tbody>
+        </table>
+        <p class="ux-faq-note"><b>Ce qui est seulement téléchargé</b> (rien n’est envoyé) : le code de l’application (GitHub Pages), les bibliothèques de lecture (pdf.js, Tesseract, SheetJS, JSZip) et les polices. <b>Box</b> reste le lieu de stockage d’origine : ExtracTerre lit la copie synchronisée sans rien y renvoyer. <b>Sur la machine</b>, la page garde la session et les résultats dans le navigateur (IndexedDB, sans les PDF bruts) ; l’import massif garde archives et rapports dans son dossier de travail.</p>
+      </details>
+
+      <details><summary>Comment être sûr que rien ne sort ?</summary>
+        <ul>
+          <li>Utilisez l’<b>import massif</b>, ou réglez la page sur <b>Cloud → mode d’exécution « Local »</b> (réglage du navigateur, à faire une fois).</li>
+          <li>Laissez l’<b>assistance IA désactivée</b>, ou en mode <b>local (Ollama)</b>.</li>
+          <li>Le <b>journal d’amélioration partagé</b> ne se coupe pas depuis l’écran aujourd’hui : demandez sa désactivation si vous ne voulez plus d’envoi de corrections.</li>
+        </ul>
+      </details>
+
+      <details><summary>Questions fréquentes</summary>
+        <p><b>Un document n’est pas analysé ?</b> C’est un plan (envoyé vers Ashton), une FDES (ignorée) ou un format non lu. Vous pouvez changer sa famille à la main.</p>
+        <p><b>Le Cloud est indisponible ?</b> En mode Auto, ExtracTerre rebascule tout seul en lecture locale (plus lente pour les gros PDF scannés).</p>
+        <p><b>Les PDF sont-ils conservés ?</b> Non : la page garde les résultats, pas les PDF bruts. Avec l’import massif, les fichiers restent dans Box.</p>
+        <p><b>D’où vient une valeur ?</b> Cliquez sur la cellule : fichier, page et extrait lus. Pour l’ordre de priorité des documents par champ, ouvrez l’organigramme.</p>
+      </details>
+    </div>
     <div class="ux-help-grid">
       <div><strong>1. Ajouter les pièces</strong><p>Déposez des PDF/XML/Excel ou un dossier complet. L’analyse fonctionne projet par projet.</p></div>
       <div><strong>2. Lancer l’analyse</strong><p>En mode Hybride auto, les PDF lourds et l’OCR renforcé partent sur le worker GitHub. Les PDF légers, XML et Excel restent locaux. En cas d’indisponibilité Cloud, ExtracTerre rebascule localement.</p></div>

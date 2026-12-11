@@ -1,3 +1,8 @@
+## v3.11.1 — Aide / FAQ (fonctionnement, confidentialité, organigramme)
+- `test_v3_11_1.mjs` (14 vérifications) : titre, 5 rubriques, toutes les situations du tableau « Où vont les fichiers ? », seuil 6 Mo identique
+  à `cloud-config.js`, organigramme présent, autonome, sans numéro de contrat.
+- Vérifié dans Chrome : fenêtre Aide / FAQ, tableau, lien de l’organigramme (HTTP 200), aucune erreur.
+
 ## v2.7.0 — collage libre, Q4Pa-surf, session JSON, observatoire
 - `test_v2_7_0.mjs` (16 vérifications, données fictives) : texte libre ≠ tableau, bâtiments, rangement de toutes les lignes
   d'une note de BE (DH le plus défavorable), lignes non reconnues, IA (colonne inventée refusée, valeur relue dans la ligne),
