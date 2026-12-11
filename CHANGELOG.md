@@ -1,3 +1,8 @@
+# v3.13.2 — « Chercher la valeur dans les documents »
+
+- Dans les opérations archivées, presque toutes les valeurs viennent de l’export Salesforce : pièce et page inconnues, donc pas de « Voir la page ». Le bouton devient alors « 🔎 Chercher la valeur dans les documents » : la valeur est cherchée dans le texte des PDF listés (en local), les pages qui mentionnent le champ d’abord ; la fenêtre ouvre la page trouvée, chaque nouveau clic passe à l’occurrence suivante.
+- Nombres reconnus aux formats 45,2 / 45.20 / 1 234,5 / 1.234,5 (sans confondre 45,2 avec 145,2 ou 45,21). Message si la valeur n’apparaît telle quelle dans aucun PDF (valeur calculée, arrondie ou scannée).
+
 # v3.13.1 — Correction : documents de l’opération lus dans Box même sans liste de documents
 
 - La v3.13.0 ne couvrait que les opérations rouvertes qui gardaient leur liste de documents. Or la plupart des opérations archivées (2 711 sur 4 394) n’en ont pas : leurs valeurs viennent de Salesforce. La fenêtre « Corriger une donnée » restait donc vide.

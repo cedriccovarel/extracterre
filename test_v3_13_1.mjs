@@ -5,15 +5,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {APP_VERSION} from './js/config.js';
 let n=0; const eq=(a,b,m)=>{ assert.deepEqual(a,b,m); n++; }; const ok=(v,m)=>{ assert.ok(v,m); n++; };
-eq(APP_VERSION,'3.13.1','version');
+eq(APP_VERSION,'3.13.2','version');
 const app=fs.readFileSync('js/app.js','utf8'), html=fs.readFileSync('index.html','utf8');
 ok(/pdf\.js\/3\.11\.174\/pdf\.min\.js/.test(html),'pdf.js inchangé');
 const grab=name=>{ const i=app.indexOf(`function ${name}(`); assert.ok(i>=0,name); let d=0,j=app.indexOf('{',app.indexOf(')',i)); for(;j<app.length;j++){ if(app[j]==='{') d++; else if(app[j]==='}'&&--d===0) break; } return app.slice(app.lastIndexOf('\n',i)+1,j+1); };
-const src="let betaBoxExtra={projectId:'',docs:[],state:''};let betaGoSourceLast=null;\n"+['betaBoxReadable','betaLearningDocs','betaLoadBoxOperationDocs','betaSetGoSource'].map(grab).join('\n');
+const src="let betaBoxExtra={projectId:'',docs:[],state:''};let betaGoSourceLast=null;let betaSearch={key:'',hits:[],i:-1};\n"+['betaValuePattern','betaNormText','betaBoxReadable','betaLearningDocs','betaLoadBoxOperationDocs','betaSetGoSource'].map(grab).join('\n');
 const pdf=name=>({name,file:{name}}), toasts=[];
 const make=({docs=[],contract='00099999',root={name:'1 BEE Contrats'},access=true,op={name:'75 - 9999 - Opération fictive'},items=[{kind:'thermique',name:'Etude thermique.pdf',path:'EVAL/THERMIQUE/Etude thermique.pdf',file:{}},{kind:'cctp',name:'CCTP.pdf',path:'EVAL/CCTP/CCTP.pdf',file:{}},{kind:'cctp',name:'DPGF.xlsx',path:'EVAL/CCTP/DPGF.xlsx',file:{}}],picked=null}={})=>{
   const btn={dataset:{},hidden:true,title:''}; const proj={id:'p1',docs,importContract:contract};
-  const env={$:()=>btn,activeProject:()=>proj,boxSupported:()=>true,boxContractKey:c=>String(c||''),projectIdentity:()=>({contract}),betaPdfStatus:()=>{},toast:t=>toasts.push(t),
+  const env={betaLearningIsPdf:d=>/\.pdf$/i.test(d.name||''),$:()=>btn,activeProject:()=>proj,boxSupported:()=>true,boxContractKey:c=>String(c||''),projectIdentity:()=>({contract}),betaPdfStatus:()=>{},toast:t=>toasts.push(t),
     boxSavedRoot:async()=>root,boxEnsureAccess:async()=>access,boxPickRoot:async()=>{ if(!picked) throw Object.assign(new Error('x'),{name:'AbortError'}); return picked; },
     boxFindOperation:async()=>op,boxListEvaluation:async()=>({evaluation:'EVAL',items}),BOX_KINDS:[['cctp','CCTP'],['carbone','Étude carbone'],['thermique','Étude thermique']]};
   const f=new Function(...Object.keys(env),src+';return {betaLearningDocs,betaLoadBoxOperationDocs,betaSetGoSource,get extra(){return betaBoxExtra;}};')(...Object.values(env));

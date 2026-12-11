@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import {APP_VERSION,FIELD_DEFS} from './js/config.js';
 let n=0; const eq=(a,b,m)=>{ assert.deepEqual(a,b,m); n++; }; const ok=(v,m)=>{ assert.ok(v,m); n++; };
-eq(APP_VERSION,'3.13.1','version');
+eq(APP_VERSION,'3.13.2','version');
 const app=fs.readFileSync('js/app.js','utf8');
 const grab=name=>{ const i=app.indexOf(`function ${name}(`); let d=0,j=app.indexOf('){',i)+1; for(;j<app.length;j++){ if(app[j]==='{') d++; else if(app[j]==='}'&&--d===0) break; } return app.slice(i,j+1); };
 const groups=app.slice(app.indexOf('const REVIEW_GROUPS=Object.freeze('),app.indexOf(']);',app.indexOf('const REVIEW_GROUPS=Object.freeze('))+3);

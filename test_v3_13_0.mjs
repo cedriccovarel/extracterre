@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {APP_VERSION} from './js/config.js';
 let n=0; const eq=(a,b,m)=>{ assert.deepEqual(a,b,m); n++; }; const ok=(v,m)=>{ assert.ok(v,m); n++; };
-eq(APP_VERSION,'3.13.1','version');
+eq(APP_VERSION,'3.13.2','version');
 const app=fs.readFileSync('js/app.js','utf8'), html=fs.readFileSync('index.html','utf8');
 ok(/pdf\.js\/3\.11\.174\/pdf\.min\.js/.test(html),'pdf.js inchangé');
 const grab=name=>{ const i=app.indexOf(`function ${name}(`); assert.ok(i>=0,name); let d=0,j=app.indexOf('{',app.indexOf(')',i)); for(;j<app.length;j++){ if(app[j]==='{') d++; else if(app[j]==='}'&&--d===0) break; } return app.slice(app.lastIndexOf('\n',i)+1,j+1); };

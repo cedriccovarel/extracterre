@@ -1,3 +1,7 @@
+## v3.13.2 — recherche de la valeur dans les PDF
+- `test_v3_13_2.mjs` (26 vérifications) : formats numériques trouvés / ignorés, texte sans accents, bascule du bouton (Voir la page / Chercher / caché).
+- Chrome, faux Box (PDF renommé, source inconnue) : bouton « Chercher » → page 2 trouvée, reclic → page 2 ; parcours v3.12.0 et v3.13.1 inchangés ; aucune erreur.
+
 ## v3.13.1 — PDF du dossier Box de l’opération (opération sans liste de documents)
 - `test_v3_13_1.mjs` (17 vérifications, Box simulé) : PDF listés avec leur type, tableurs exclus, documents de l’opération prioritaires, bouton trouvé par nom, échecs (dossier absent, annulation, sans PDF, sans contrat), rien de sauvegardé.
 - Vérifié dans Chrome, de bout en bout, avec un faux dossier « 1 BEE Contrats » (stockage privé du navigateur) : opération sans document + contrat 00099999 → pièce « · Box » listée, pages 1–2, ouverture page 2, « Voir la page » ; parcours v3.12.0 inchangé ; aucune erreur, envois externes bloqués.
