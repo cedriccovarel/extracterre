@@ -5,7 +5,7 @@ import {APP_VERSION} from './js/config.js';
 import {boxOpenFile} from './js/box-folder.js';
 import {readFileSync} from 'node:fs';
 let n=0; const eq=(a,b,m)=>{ assert.deepEqual(a,b,m); n++; }; const ok=(v,m)=>{ assert.ok(v,m); n++; };
-eq(APP_VERSION,'3.11.1','version');
+eq(APP_VERSION,'3.12.0','version');
 const file=name=>({kind:'file',name,async getFile(){ return {name,size:42}; }});
 const dir=(name,kids)=>{ const m=new Map(kids.map(k=>[k.name,k])); return {kind:'directory',name,
   async *entries(){ yield* m.entries(); },

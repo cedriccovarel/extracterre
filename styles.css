@@ -1649,3 +1649,7 @@ table.op-list{width:100%;min-width:900px;font-size:13px}
 .ux-faq-table th{text-align:left;background:#e6f2ec;color:#0b6748;padding:8px 10px}.ux-faq-table td{padding:8px 10px;border-top:1px solid #e6ede9;vertical-align:top;line-height:1.5;color:#3d4b45}
 .ux-faq-table td:first-child{width:28%}.ux-faq-table td.ok{background:#f1faf4}.ux-faq-table td.warn{background:#fff8ec}
 .ux-faq-note{margin-top:10px!important}
+
+/* v3.12.0 — bouton « Voir la page » de la source actuelle (fenêtre de correction) */
+#betaErrorDialog .beta-go-source{display:inline-flex;margin-top:6px;padding:4px 10px;font-size:12px}
+#betaErrorDialog .beta-go-source[hidden]{display:none}

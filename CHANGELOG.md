@@ -1,3 +1,8 @@
+# v3.12.0 — « Voir la page » dans la fenêtre de correction
+
+- Fenêtre « Corriger une donnée » (croix sur une valeur) : bouton « 📄 Voir la page » sous « Source actuelle » — revient au document et à la page d’où vient la valeur actuelle, à tout moment (masqué si la valeur n’a pas de source lisible).
+- Correctif : la fenêtre s’ouvrait sur la page 1 au lieu de la page de la source (page demandée avant que la liste des pages soit construite) ; elle s’ouvre désormais directement sur la bonne page.
+
 # v3.11.1 — Aide / FAQ : fonctionnement et confidentialité
 
 - La fenêtre « Aide / FAQ » explique le fonctionnement (classement, lecture, parseurs, priorité des sources, preuve), les deux façons d’analyser (import massif, page) et, situation par situation, ce qui sort ou non de la machine (import massif et mode Local : aucun document ni contenu ; mode Auto + Cloud : PDF ≥ 6 Mo ; IA en ligne ; journal d’amélioration ; géolocalisation IGN ; registre chiffré).

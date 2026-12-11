@@ -3,7 +3,7 @@ import {APP_VERSION} from './js/config.js';
 import {rereadForTabs,REREAD_TABS} from './js/import-rules.js';
 import fs from 'fs';
 let n=0; const eq=(a,b,m)=>{ if(a!==b) throw new Error(`${m} : ${a} ≠ ${b}`); n++; };
-eq(APP_VERSION,'3.11.1','version'); eq(Object.keys(REREAD_TABS).length,6,'6 onglets');
+eq(APP_VERSION,'3.12.0','version'); eq(Object.keys(REREAD_TABS).length,6,'6 onglets');
 const L={searchLots:['electricite','menuiseries exterieures'],envelopeLots:['isolation','facade','menuiseries exterieures']};
 const rset={family:'thermique',name:'RSET.xml'}, cctpElec={family:'cctp',name:'CCTP Lot 12 Electricite.pdf'}, cctpGo={family:'cctp',name:'CCTP Lot 02 Gros oeuvre.pdf'}, cctpAll={family:'cctp',name:'CCTP.pdf'}, cctpFac={family:'cctp',name:'CCTP lot 05 Facade.pdf'};
 eq(rereadForTabs(rset,{docType:'RSET RE2020'},['thermal'],L),true,'RSET → Thermique');

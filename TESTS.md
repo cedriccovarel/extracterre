@@ -1,3 +1,7 @@
+## v3.12.0 — « Voir la page » (fenêtre de correction)
+- `test_v3_12_0.mjs` (10 vérifications) : bouton masqué par défaut, réglé à l’ouverture, clic → document + page, masqué sans source ou pièce absente, page voulue mémorisée, bundle, pdf.js inchangé.
+- Vérifié dans Chrome (PDF fictif 2 pages, requêtes Supabase / IGN bloquées) : ouverture sur la page 2 de la source (avant : page 1), navigation page 1 puis « Voir la page » → page 2 ; aucune erreur.
+
 ## v3.11.1 — Aide / FAQ (fonctionnement, confidentialité, organigramme)
 - `test_v3_11_1.mjs` (14 vérifications) : titre, 5 rubriques, toutes les situations du tableau « Où vont les fichiers ? », seuil 6 Mo identique
   à `cloud-config.js`, organigramme présent, autonome, sans numéro de contrat.
