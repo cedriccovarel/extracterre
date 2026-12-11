@@ -1,3 +1,8 @@
+# v3.13.0 — Correction d’une opération rouverte : documents relus dans Box
+
+- Fenêtre « Corriger une donnée » sur une opération rouverte (archives, import massif) : le texte des pages n’étant pas conservé, la liste des pièces était vide. Les PDF retrouvables dans Box (clé d’import ou chemin de dossier) sont désormais proposés (mention « · Box »), relus automatiquement dans Box à l’affichage, avec leur nombre de pages lu dans le PDF ; « Voir la page » y mène aussi.
+- Le fichier relu est libéré à la fermeture de la fenêtre ; rien n’est réenregistré dans l’archive. Message clair si le document est introuvable dans Box.
+
 # v3.12.0 — « Voir la page » dans la fenêtre de correction
 
 - Fenêtre « Corriger une donnée » (croix sur une valeur) : bouton « 📄 Voir la page » sous « Source actuelle » — revient au document et à la page d’où vient la valeur actuelle, à tout moment (masqué si la valeur n’a pas de source lisible).

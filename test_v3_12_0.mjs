@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {APP_VERSION} from './js/config.js';
 let n=0; const eq=(a,b,m)=>{ assert.deepEqual(a,b,m); n++; }; const ok=(v,m)=>{ assert.ok(v,m); n++; };
-eq(APP_VERSION,'3.12.0','version');
+eq(APP_VERSION,'3.13.0','version');
 const html=fs.readFileSync('index.html','utf8'), app=fs.readFileSync('js/app.js','utf8'), bundle=fs.readFileSync('js/app.bundle.js','utf8');
 ok(/id="betaErrorGoSource"[^>]*hidden/.test(html),'bouton présent, masqué par défaut');
 ok(/pdf\.js\/3\.11\.174\/pdf\.min\.js/.test(html),'bibliothèque pdf.js inchangée (3.11.174)');

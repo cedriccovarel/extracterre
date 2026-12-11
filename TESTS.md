@@ -1,3 +1,7 @@
+## v3.13.0 — documents relus dans Box (opération rouverte)
+- `test_v3_13_0.mjs` (12 vérifications, données fictives) : pièces proposées (PDF sans texte + clé ou chemin, pas les tableurs ni les fichiers sans dossier, pas sans accès aux dossiers), chargement Box puis pages 1..N, page de la source conservée, échec Box → message, rien de sauvegardé.
+- Vérifié dans Chrome : parcours v3.12.0 inchangé (ouverture page 2, « Voir la page »). Le chargement Box réel n’est pas simulable sans Box Drive (sélecteur de dossier).
+
 ## v3.12.0 — « Voir la page » (fenêtre de correction)
 - `test_v3_12_0.mjs` (10 vérifications) : bouton masqué par défaut, réglé à l’ouverture, clic → document + page, masqué sans source ou pièce absente, page voulue mémorisée, bundle, pdf.js inchangé.
 - Vérifié dans Chrome (PDF fictif 2 pages, requêtes Supabase / IGN bloquées) : ouverture sur la page 2 de la source (avant : page 1), navigation page 1 puis « Voir la page » → page 2 ; aucune erreur.
