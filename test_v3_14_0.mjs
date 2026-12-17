@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {APP_VERSION} from './js/config.js';
 import {buildBuildingGrouping} from './js/engine.js';
 let n=0; const eq=(a,b,m)=>{ assert.deepEqual(a,b,m); n++; }; const ok=(v,m)=>{ assert.ok(v,m); n++; };
-eq(APP_VERSION,'3.14.0','version');
+eq(APP_VERSION,'3.14.1','version');
 const run=(byType,manual={},pinned=[])=>{ const docs=Object.entries(byType).map(([type,names])=>({type,buildings:{names}})); const occ=docs.flatMap(d=>d.buildings.names.map(b=>({building:b,pinnedBuilding:pinned.includes(b)}))); const g=buildBuildingGrouping(docs,occ,manual); const groups={}; for(const [s,t] of Object.entries(g.aliasMap)) (groups[t]=groups[t]||[]).push(s); return {g,groups,count:Object.keys(groups).length}; };
 // cas type (opération de maisons : RSENV « Bâtiment N » et « Bâtiment N (détail) », RSET recollé)
 const names=[]; const rsenv=[], rset=[];

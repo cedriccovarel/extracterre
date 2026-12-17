@@ -1,3 +1,7 @@
+## v3.14.1 — Clima-Win « Résultats principaux »
+- `test_v3_14_1.mjs` (22 vérifications, document fictif à deux bâtiments) : détection, bâtiments, résultats par bâtiment, parois / baies / ECS / générateur du cadre standardisé, répartition des énergies, édition classique inchangée.
+- Tests à version figée relancés sans la ligne de version, avant / après : résultats identiques (dont v2.3.11, v2.3.18, v2.3.20, v2.3.21, v2.4.0 ClimaWin). Vérifié aussi sur une étude réelle (non versée au dépôt).
+
 ## v3.14.0 — regroupement des bâtiments
 - `test_v3_14_0.mjs` (18 vérifications, noms fictifs) : écritures recollées, nom court → nom détaillé (parenthèses), garde-fous (« 1-2 »/« 12 », « E »/« E-F », précision sans parenthèses, deux versions détaillées, fusion manuelle, collage Salesforce), propositions à numéros différents écartées.
 - Suite complète : aucun nouvel échec par rapport à la v3.13.2 (échecs restants préexistants : numéros de version figés, fichiers de test absents). Parcours Chrome inchangé.

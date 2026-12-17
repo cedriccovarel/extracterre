@@ -16,8 +16,27 @@ const cw_nums=s=>(String(s||'').match(/-?\d+(?:[.,]\d+)?/g)||[]).map(parseFrNumb
 
 export function isClimaWinRtexStudy(doc){
   const t=String(doc?.read?.text||'').slice(0,600000);
-  return /Clima-?Win/i.test(t)&&/RT\s+pour\s+l.existant/i.test(t)&&/Resultats\s+du\s+Th-C-E\s+Ex/i.test(t);
+  return (/Clima-?Win/i.test(t)&&/RT\s+pour\s+l.existant/i.test(t)&&/Resultats\s+du\s+Th-C-E\s+Ex/i.test(t))||cw_isPrincipaux(t);
 }
+// v3.14.1 — édition « Résultats principaux Th-C-E ex » (Clima-Win 4.8, étude multi-bâtiments) : pas de chapitre
+// « N. <bâtiment> - RT pour l'existant » ; chaque bâtiment a sa page de résultats (« … OUI BATIMENT N°42 - PROJET residentiel
+// <SHON> … »), suivie du « cadre standardisé » (dossier de contrôle) par bâtiment : parois principales, parois vitrées,
+// ECS, générateurs du projet. Bibliothèque commune (« Mur : M2 PROJET - … (bat.5-7-42-44) », espace avant les deux-points).
+function cw_isPrincipaux(t){
+  return /Clima-?Win/i.test(t)&&/Resultats\s+principaux\s+Th-C-E\s+ex/i.test(t)&&/Cepinit[^\n]*Cepproj/i.test(t)&&/\bBATIMENT\b[^\n]{0,60}?\s-\s*PROJET\b/i.test(t)&&!/Synthese\s+d.etude\s+RTEx/i.test(t);
+}
+const cw_bname=s=>String(s||'').replace(/^BATIMENT\s+N\s*°\s*/i,'Batiment ').replace(/^BATIMENT\b/i,'Batiment').replace(/\s+/g,' ').trim();
+// Pages de résultats : première page par bâtiment.
+function cw_principauxPages(doc){
+  const out=[]; const seen=new Set();
+  for(const page of doc.read?.pages||[]){ if(!/Resultats\s+principaux\s+Th-C-E\s+ex/i.test(normalizeText(page.text||''))) continue;
+    for(const line of page.lines||[]){ const m=cw_t(line).match(/\b(BATIMENT\b.*?)\s+-\s*PROJET\b/i); if(m){ const name=cw_bname(m[1]); if(!seen.has(name)){ seen.add(name); out.push({name,page}); } break; } } }
+  return out;
+}
+// Bâtiments visés par une paroi de la bibliothèque commune (« (bat.5-7-42-44) », « - Bat.42 ») ; null = tous.
+const cw_tagNums=s=>{ const m=String(s||'').match(/\bbat\.?\s*(\d+(?:\s*-\s*\d+)*)/i); return m?m[1].split(/\s*-\s*/):null; };
+const cw_digits=s=>(String(s||'').match(/\d+/g)||[]).join('-');
+const cw_forB=(name,b)=>{ const t=cw_tagNums(name); return !t||t.includes(cw_digits(b)); };
 // Rapport de saisie d'une étude RT existante (ou note de BE suivie du rapport de saisie).
 export function isClimaWinRtexInput(doc){
   const t=String(doc?.read?.text||'').slice(0,800000);
@@ -25,6 +44,7 @@ export function isClimaWinRtexInput(doc){
 }
 export function climaWinStudyBuildingNames(doc){
   const names=[]; for(const x of cw_lines(doc)){ const m=x.t.match(/^\d{1,2}\.\s+(.+?)\s+-\s+RT\s+pour\s+l.existant$/i); if(m) names.push(m[1].trim()); }
+  if(!names.length&&cw_isPrincipaux(String(doc?.read?.text||'').slice(0,600000))) return cw_principauxPages(doc).map(z=>z.name);
   return [...new Set(names)];
 }
 const cw_name=n=>{ const s=String(n||'').replace(/^\d*re\.?(?=Batiment\b)/i,'').replace(/^re\./i,'').trim(); return /^batiment$/i.test(s)||!s?'Bâtiment unique':s; };
@@ -35,10 +55,10 @@ const cw_ins=s=>insulationName(s)||(/xtherm|polyplac|fibra|knauf\s+therm|th\s?38
 const cw_struct=s=>/beton\s+cellulaire/i.test(s)?'Béton cellulaire':/parpaing|bloc|agglo/i.test(s)?'Bloc béton / parpaing':/beton/i.test(s)?'Béton armé':/brique/i.test(s)?'Brique terre cuite':/pierre|moellon/i.test(s)?'Pierre':/bois/i.test(s)?'Ossature bois':null;
 
 // Parois « N.k. Mur: <nom> » : contact, état (rénovée ou non), couches « Isolant <désignation> … ep(m) λ R … ».
-function cw_walls(L){
-  const out=[]; let cur=null;
+function cw_walls(L,loose=false){
+  const out=[]; let cur=null; const head=loose?/^\d{1,2}\.\d{1,2}\.\s+(Mur|Plafond|Plancher|Rampant|Toiture)\s*:\s*(.+)$/i:/^\d{1,2}\.\d{1,2}\.\s+(Mur|Plafond|Plancher|Rampant|Toiture):\s*(.+)$/i;
   L.forEach((x,i)=>{ let m;
-    if((m=x.t.match(/^\d{1,2}\.\d{1,2}\.\s+(Mur|Plafond|Plancher|Rampant|Toiture):\s*(.+)$/i))&&!/\.{4,}|\s\d{1,3}$/.test(x.t)){ cur={kind:CW_KIND(m[1]),name:m[2].trim(),x,contact:'',renov:null,layers:[]}; out.push(cur); return; }
+    if((m=x.t.match(head))&&!/\.{4,}|\s\d{1,3}$/.test(x.t)){ cur={kind:CW_KIND(m[1]),name:m[2].trim(),x,contact:'',renov:null,layers:[]}; out.push(cur); return; }
     if(!cur) return;
     if(/^\d{1,2}\.\s+\S/.test(x.t)&&!/^\d{1,2}\.\d/.test(x.t)) { cur=null; return; }
     if((m=x.t.match(/^\d+\s+Contact\s+(.+)$/i))) cur.contact=m[1];
@@ -50,6 +70,53 @@ function cw_walls(L){
 }
 // État après travaux d'une paroi : rénovée (« re. », « ap », « Renove »), ou existante conservée (« Non renove »).
 const cw_after=p=>p.renov===true||/(?:^|\s|\d)re\.|\bap\b|renov/i.test(p.name)?2:p.renov===false?1:/\bav\b|(?:^|\d)ex\./i.test(p.name)?0:1;
+
+// v3.14.1 — cadre standardisé (dossier de contrôle Clima-Win), un bloc par bâtiment « (B_TIMENT N_42 PROJET) ».
+const cw_cadreB=(label,targets)=>{ const d=cw_digits(String(label||'').replace(/\b(?:PROJET|INITIAL)\b/gi,'')); const hit=d?targets.filter(b=>cw_digits(b)===d):[]; return hit.length===1?hit[0]:targets.length===1?targets[0]:null; };
+const CW_NOISE=/^Dossier\s+de\s+controle\b|^Page\s+\d+\s+of\s+\d+|^Clima-?Win\b/i;
+const cw_vec=s=>/^gaz/i.test(s)?'Gaz':/^fioul/i.test(s)?'Fioul':/^bois|biomasse|granul/i.test(s)?'Bois / biomasse':/^reseau/i.test(s)?'Réseau de chaleur urbain':/^electri/i.test(s)?'Électricité':null;
+function cw_principauxCadre(L,targets,walls){
+  const env={}, win={}, ecs={}, gen={};
+  L.forEach((x,i)=>{ let m;
+    // Parois principales puis parois vitrées : la paroi la plus étendue de chaque type est retenue.
+    if((m=x.t.match(/^Donnees\s+sur\s+les\s+parois\s+principales\s*\((.+)\)$/i))){ const b=cw_cadreB(m[1],targets); if(!b||env[b]) return;
+      const rows=[], wins=[]; let cur=null, mode='op';
+      for(let k=i+1;k<Math.min(L.length,i+160);k++){ const y=L[k], t=y.t; if(CW_NOISE.test(t)) continue;
+        if(/^Parois\s+vitrees$/i.test(t)){ mode='win'; cur=null; continue; }
+        if(/^Liaisons$|^Equipements\s+les\s+plus\s+representatifs|^Donnees\s+sur\s+/i.test(t)) break;
+        let r;
+        if(mode==='op'&&(r=t.match(/^(.*?)\b([MPS]\d{1,2})\s+(PROJET|INITIAL)\s+-\s*(.*?)\s*(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s+([A-Za-z][\w.-]*(?:\s+[A-Za-z][\w.-]*){0,3})\s+(\d+(?:\.\d+)?)\s+\d/))){
+          const kind=r[2][0]==='M'?(/\bmur\b/i.test(r[1])?'wall':null):r[2][0]==='P'?'roof':'floor';
+          cur={x:y,kind,code:r[2],state:r[3],name:`${r[2]} ${r[3]} - ${r[4]}`.trim(),e:Number(r[5]),R:Number(r[6]),s:Number(r[8])}; rows.push(cur); continue; }
+        if(mode==='win'&&(r=t.match(/^(Fenetre(?:\s+de\s+toit)?|Porte-fenetre|Porte\s+fenetre|Porte)\s+(avec|sans)\s+(.*?)\s*\b(PVC|bois|alu\w*|metal\w*|mixte|acier)\s+([A-Za-z][\w.-]*)\s+(\d+(?:\.\d+)?)\s/i))){
+          cur={x:y,type:r[1],ferm:r[2].toLowerCase(),name:r[3],mat:r[4],s:Number(r[6])}; wins.push(cur); continue; }
+        if(cur&&!/^(?:Type|code|cm|paroi|vitree|isolant|Ubat)\b/i.test(t)) cur.name=`${cur.name} ${t.replace(/^(?:verticales|hauts|bas|interieures)\b\s*(?:exterieur|autre|terrasse|rampants)?\s*/i,'')}`.replace(/\s+/g,' ').trim(); }
+      env[b]={}; for(const kind of ['wall','roof','floor']){ const z=rows.filter(o=>o.kind===kind).sort((a,c)=>c.s-a.s)[0]; if(z) env[b][kind]=z; }
+      const w=wins.filter(o=>!/^Porte$/i.test(o.type)).sort((a,c)=>c.s-a.s)[0]; if(w) win[b]=w; return; }
+    // ECS : nombre de logements et énergie (colonne « Projet »).
+    if((m=x.t.match(/^Donnees\s+sur\s+l.eau\s+chaude\s+sanitaire\s*\((.+)\)$/i))){ const b=cw_cadreB(m[1],targets); if(!b||ecs[b]) return; const o={x}; const on=[];
+      for(const y of L.slice(i+1,i+30)){ const t=y.t; if(/^Type\s+de\s+production\b|^Stockage\b/i.test(t)) break; let r;
+        if((r=t.match(/^Nombre\s+de\s+logements?\s+(\d+)\s+(\d+)$/i))){ o.lg=Number(r[2]); o.lx=y; }
+        if((r=t.match(/^(electrique\s+a\s+effet\s+joule|electrique\s+thermodynamique|gaz|fioul|solaire|reseaux?\s+(?:de\s+)?chaleur|bois)\s+(oui|non)\s+(oui|non)$/i))&&/oui/i.test(r[3])) on.push({k:r[1].toLowerCase(),y}); }
+      const main=on.filter(z=>z.k!=='solaire'); if(main.length===1){ o.k=main[0].k; o.vx=main[0].y; } ecs[b]=o; return; }
+    // Générateurs du projet.
+    if(/^\d\s*-\s*Projet\s*:\s*Nouveaux\s+generateurs\b/i.test(x.t)){ const blk=[]; for(const y of L.slice(i+1,i+40)){ if(/^\d\s*-\s*(?:Projet|Etat)\b|^FEUILLET\b|^Donnees\s+sur\s+/i.test(y.t)) break; if(!CW_NOISE.test(y.t)) blk.push(y); }
+      const d=blk.find(y=>/desservies\s+-\s+/i.test(y.t)); const b=d?cw_cadreB(d.t.replace(/^.*?desservies\s+-\s+/i,''),targets):null; if(!b||gen[b]) return;
+      const bt=blk.map(y=>y.t).join(' '); const en=bt.match(/Type\s+d.energie\s+-\s+(\S+)/i); const prod=(bt.match(/Mode\s+de\s+production[^-]*-\s+(Chauffage\s+seul|ECS\s+seule?|Mixte|Chauffage\s+et\s+ECS)/i)||[])[1]||'';
+      const v=en?cw_vec(en[1]):null; if(!v||/^ECS/i.test(prod)) return;
+      // Type lu sur la seule ligne « Type de generateur - … » (le reste du bloc cite d'autres catégories).
+      const ty=(blk.find(y=>/^Type\s+de\s+generateur\s+-\s+/i.test(y.t))?.t||'').replace(/^Type\s+de\s+generateur\s+-\s+/i,'');
+      const pac=/pompe\s+a\s+chaleur|\bPAC\b|thermodynamique/i.test(ty), chau=/chaudiere/i.test(ty);
+      gen[b]={x:blk.find(y=>/Type\s+d.energie/i.test(y.t))||x,v,mode:pac?'PAC':chau&&/condensation/i.test(bt)?'Chaudière condensation':chau&&v==='Gaz'?'Chaudière gaz':null,mixte:/mixte|Chauffage\s+et\s+ECS/i.test(prod),
+        txt:[(bt.match(/Denomination\s+commerciale\s+du\s+generateur\s+-\s+(.+?)\s+Nombre/i)||[])[1],(bt.match(/Puissance\s+nominale\s+unitaire\s+kW\s+(\d+(?:\.\d+)?)/i)||[])[1]].filter(Boolean)}; }
+  });
+  // Bibliothèque commune : isolant et couche porteuse de la paroi retenue (même code et même état).
+  const lib=(z)=>walls.find(p=>new RegExp(`^${z.code}\\s+${z.state}\\b`,'i').test(p.name));
+  // Vitrage : menuiserie de la bibliothèque portant le même nom que la baie retenue.
+  const men=[]; { let cur=null; for(const x of L){ let m; if((m=x.t.match(/^\d{1,2}\.\d{1,2}\.\s+Menuiserie\s*:\s*(.+)$/i))&&!/\s\d{1,3}$/.test(x.t)){ cur={name:m[1].trim()}; men.push(cur); continue; } if(cur&&!cur.vit&&(m=x.t.match(/^Vitrage\s+(Simple|Double|Triple)\s+vitrage/i))){ cur.vit=`${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()} vitrage`; cur.vx=x; } } }
+  const key=s=>normalizeText(s).toLowerCase().replace(/\s+/g,'');
+  return {env,win,ecs,gen,lib,men:w=>men.find(z=>key(z.name)===key(w.name))};
+}
 
 export function parseClimaWinRenovation(doc,occ,canonical=(s)=>s){
   const out=[]; const L=cw_lines(doc); const study=isClimaWinRtexStudy(doc); const origin=study?'ClimaWin — étude RT existant (Th-C-E ex)':'ClimaWin — rapport de saisie (RT existant)';
@@ -69,8 +136,27 @@ export function parseClimaWinRenovation(doc,occ,canonical=(s)=>s){
   if(projSpan.length){ const y=projSpan.find(x=>/^\d+\s+Annee\s+construction\s+\d{4}$/i.test(x.t)); if(y) for(const t of targets) emit(y,t,'construction_year',Number(y.t.match(/(\d{4})$/)[1]),'annee',0.9);
     const lg=projSpan.find(x=>/^\d+\s+Nombre\s+de\s+logements\s+\d+$/i.test(x.t)); if(lg) for(const t of targets) emit(lg,t,'housing_count',Number(lg.t.match(/(\d+)$/)[1]),'logements',0.96); }
   // 1. Parois du projet.
-  const walls=cw_walls(L);
-  for(const kind of ['wall','roof','floor']){
+  const pr=study&&cw_isPrincipaux(String(doc?.read?.text||'').slice(0,600000));
+  const walls=cw_walls(L,pr);
+  const genGot=new Set();
+  if(pr){ const C=cw_principauxCadre(L,targets,walls);
+    for(const b of targets){
+      for(const [kind,z] of Object.entries(C.env[b]||{})){ if(!(z.e>0&&z.R>0)) continue; const f=CW_F[kind]; const p=C.lib(z);
+        const ins=p?p.layers.filter(l=>/^Isolant$/i.test(l.nat)||l.lambda<=0.06).sort((a,c)=>c.R-a.R)[0]:null; const name=ins?cw_ins(ins.des):null;
+        const note={provenanceNote:`Cadre standardisé, paroi principale « ${z.name} » (${z.s} m²) : isolant ${z.e} cm, R = ${z.R}${ins?` ; couche principale ${ins.des}`:''}.`};
+        if(name) emit(z.x,b,f[0],name,`${kind}-isolant`,0.93,'',note); emit(z.x,b,f[1],Math.round(z.e*10),`${kind}-epaisseur`,0.93,'mm',note); emit(z.x,b,f[2],z.R,`${kind}-r`,0.93,'m².K/W',note);
+        const st=p?p.layers.filter(l=>l!==ins&&l.lambda>0.1).sort((a,c)=>c.e-a.e).map(l=>cw_struct(`${l.nat} ${l.des}`)).find(Boolean):null;
+        if(st){ emit(z.x,b,f[3],st,`${kind}-structure`,0.88,'',{provenanceNote:`Couche porteuse de « ${p.name} ».`}); if(kind==='wall') emit(z.x,b,'structure',st,'structure',0.85); } }
+      const w=C.win[b]; if(w){ const note={provenanceNote:`Cadre standardisé, baie principale « ${w.name} » (${w.s} m²).`}; const mat=/pvc/i.test(w.mat)?'PVC':/alu|metal|acier/i.test(w.mat)?'Aluminium':/bois/i.test(w.mat)?'Bois':null;
+        if(mat) emit(w.x,b,'window_material',mat,'menuiserie',0.93,'',note); if(w.ferm==='avec'&&/\bVR\b|volet/i.test(w.name)) emit(w.x,b,'window_shading',/battant/i.test(w.name)?'Volet battant':'Volet roulant','protection',0.9,'',note);
+        const g=C.men(w); if(g?.vit) emit(g.vx||w.x,b,'window_glazing',g.vit,'vitrage',0.9,'',{provenanceNote:`Menuiserie « ${g.name} » de la bibliothèque.`}); }
+      const e=C.ecs[b]; if(e){ if(e.lg>0) emit(e.lx,b,'housing_count',e.lg,'logements',0.95,'',{provenanceNote:'Cadre standardisé, ECS : nombre de logements (projet).'});
+        if(e.k){ const v=cw_vec(e.k); const note={provenanceNote:`Cadre standardisé, ECS : énergie du projet « ${e.k} ».`}; if(v) emit(e.vx,b,'ecs_vector_after',v,'ecs-energie',0.92,'',note);
+          const md=/joule/.test(e.k)?'Ballon électrique':/thermodynamique/.test(e.k)?'Chauffe-eau thermodynamique':null; if(md) emit(e.vx,b,'ecs',md,'ecs',0.9,'',note); } }
+      const g=C.gen[b]; if(g){ genGot.add(b); const note={provenanceNote:`Cadre standardisé, générateur du projet${g.txt.length?` : ${g.txt[0]||''}${g.txt[1]?` ${g.txt[1]} kW`:''}`:''}.`};
+        emit(g.x,b,'heating_vector_after',g.v,'generateur-energie',0.92,'',note); if(g.mode) emit(g.x,b,'heating_mode_after',g.mode,'generateur',0.92,'',note);
+        if(g.mixte&&!C.ecs[b]?.k){ emit(g.x,b,'ecs_vector_after',g.v,'generateur-ecs',0.88,'',note); emit(g.x,b,'ecs',g.mode==='PAC'?'PAC':'Chaudière','generateur-ecs',0.86); } } } }
+  if(!pr) for(const kind of ['wall','roof','floor']){
     const cand=walls.filter(p=>p.kind===kind&&cw_after(p)>0&&p.layers.length).map(p=>{ const ins=p.layers.filter(l=>/^Isolant$/i.test(l.nat)||l.lambda<=0.06).sort((a,b)=>b.R-a.R)[0]; return {p,ins,ext:/exterieur/i.test(p.contact)?1:0}; }).filter(z=>z.ins);
     const z=cand.sort((a,b)=>cw_after(b.p)-cw_after(a.p)||b.ext-a.ext||sOf(b.p.name)-sOf(a.p.name))[0]; if(!z) continue;
     const name=cw_ins(z.ins.des); const f=CW_F[kind]; const note={provenanceNote:`Paroi « ${z.p.name} »${z.p.contact?` (contact ${z.p.contact.toLowerCase()})`:''} : ${z.ins.des} ${Math.round(z.ins.e*1000)} mm, λ ${z.ins.lambda}, R = ${z.ins.R}.`};
@@ -91,7 +177,7 @@ export function parseClimaWinRenovation(doc,occ,canonical=(s)=>s){
     const matV=s=>/pvc/i.test(s)?'PVC':/alu|metal/i.test(s)?'Aluminium':/bois/i.test(s)?'Bois':null;
     const mt=pick(w=>matV(w.mat||'')), gl=pick(w=>{ const g=w.ref&&/\d+-\d+-\d+/.test(w.ref)?normalizeGlazingType(w.ref.match(/\d+-\d+-\d+/)[0].replace(/-/g,'/')):null; return g||(w.vit?`${w.vit[0].toUpperCase()}${w.vit.slice(1).toLowerCase()} vitrage`:null); }), pr=pick(w=>w.prot);
     const note=r=>({provenanceNote:`Menuiseries du projet : « ${r[1].w.name} » (${win.length} fenêtre(s) décrite(s)).`});
-    for(const b of targets){ if(mt) emit(mt[1].w.x,b,'window_material',mt[0],'menuiserie',0.92,'',note(mt)); if(gl) emit(gl[1].w.vx||gl[1].w.x,b,'window_glazing',gl[0],'vitrage',0.9,'',note(gl)); if(pr) emit(pr[1].w.x,b,'window_shading',pr[0],'protection',0.88,'',note(pr)); } }
+    if(!pr) for(const b of targets){ if(mt) emit(mt[1].w.x,b,'window_material',mt[0],'menuiserie',0.92,'',note(mt)); if(gl) emit(gl[1].w.vx||gl[1].w.x,b,'window_glazing',gl[0],'vitrage',0.9,'',note(gl)); if(pr) emit(pr[1].w.x,b,'window_shading',pr[0],'protection',0.88,'',note(pr)); } }
   // 3. Générateurs du projet.
   { const a=L.findIndex(x=>/^\d{1,2}\.\s+(?:Generateurs\s+du\s+projet|Systemes)$/i.test(x.t)), b=L.findIndex((x,k)=>k>a&&/^\d{1,2}\.\s+\S/.test(x.t)&&!/^\d{1,2}\.\d/.test(x.t)&&!/Systemes|Generateurs/i.test(x.t));
     const G=a>=0?L.slice(a,b>a?b:L.length):[]; const gt=G.map(x=>x.t).join(' ');
@@ -100,7 +186,7 @@ export function parseClimaWinRenovation(doc,occ,canonical=(s)=>s){
       const energy=/Combustible\s+Gaz|Type\s+d.energie\s+Gaz|\bGaz\b/i.test(gt)?'Gaz':/fioul/i.test(gt)?'Fioul':/bois|granul/i.test(gt)?'Bois / biomasse':/reseau\s+de\s+chaleur|sous-station/i.test(gt)?'Réseau de chaleur urbain':pac||/electrique|effet\s+joule/i.test(gt)?'Électricité':null;
       const mode=pac?(/air\s*\/\s*eau|air\s+eau/i.test(gt)?'PAC air/eau':'PAC'):/condensation/i.test(gt)?'Chaudière condensation':energy==='Gaz'?'Chaudière gaz':null;
       const mixte=/Chauffage\s+et\b[\s\S]{0,80}?\bECS\b/i.test(gt);
-      for(const t of targets){ if(energy) emit(x,t,'heating_vector_after',energy,'generateur-energie',0.9,'',{provenanceNote:'Générateur du projet (ClimaWin).'}); if(mode) emit(x,t,'heating_mode_after',mode,'generateur',0.9,'',{provenanceNote:'Générateur du projet (ClimaWin).'});
+      for(const t of targets.filter(t=>!genGot.has(t))){ if(energy) emit(x,t,'heating_vector_after',energy,'generateur-energie',0.9,'',{provenanceNote:'Générateur du projet (ClimaWin).'}); if(mode) emit(x,t,'heating_mode_after',mode,'generateur',0.9,'',{provenanceNote:'Générateur du projet (ClimaWin).'});
         if(mixte&&energy){ emit(x,t,'ecs_vector_after',energy,'generateur-ecs',0.88,'',{provenanceNote:'Générateur « Chauffage et ECS ».'}); emit(x,t,'ecs',pac?'PAC':'Chaudière','generateur-ecs',0.86); } } } }
   // 4. Ventilation (« Centrale simple flux ou extracteur (SF) », « Hygroreglable B »).
   { const x=L.find(y=>/hygro\w*\s*(?:reglable\s+)?(?:type\s+)?[AB]\b|double\s+flux|Centrale\s+simple\s+flux|ventilation\s+hybride|ventilation\s+naturelle\s+par\s+conduit/i.test(y.t)&&!/Recouvrement|Ventilation\s+naturelle$/i.test(y.t));
@@ -112,7 +198,10 @@ export function parseClimaWinRenovation(doc,occ,canonical=(s)=>s){
   if(!study) return out;
   // 5. Résultats par bâtiment.
   const secs=[]; L.forEach((x,i)=>{ const m=x.t.match(/^\d{1,2}\.\s+(.+?)\s+-\s+(Ubat|Deperditions|RT\s+pour\s+l.existant|Thermique)$/i); if(m) secs.push({name:cw_name(m[1]),kind:m[2],i}); });
+  if(pr&&!secs.some(z=>/existant/i.test(z.kind))) for(const z of cw_principauxPages(doc)){ const i=L.findIndex(x=>x.page===z.page); if(i>=0) secs.push({name:cw_name(z.name),kind:'RT pour l existant',i}); }
+  secs.sort((a,b)=>a.i-b.i);
   secs.forEach((s,k)=>{ s.end=k+1<secs.length?secs[k+1].i:L.length; });
+  if(pr) secs.forEach(s=>{ const lim=L.findIndex(x=>x.page.page>=L[s.i].page.page+4); if(lim>s.i&&lim<s.end) s.end=lim; });
   for(const s of secs.filter(z=>/existant/i.test(z.kind))){
     const B=s.name; const R=L.slice(s.i,s.end); const after=(re,n=3)=>{ const i=R.findIndex(x=>re.test(x.t)); return i<0?null:R.slice(i+1,i+1+n).find(x=>/\d/.test(x.t))||null; };
     // « Cepinit Cepproj Cepref Cep_p Cepmax » puis « … OUI - 77.90 159.35 69.45 130.00 » (« - » = non calculé).
@@ -137,7 +226,13 @@ export function parseClimaWinRenovation(doc,occ,canonical=(s)=>s){
         emit(p2,B,'cep_cooling',fr,'cep-refroidissement',0.93,'kWhEP/m².an',note); emit(p2,B,'cep_aux_vent',ve,'cep-aux-ventilation',0.93,'kWhEP/m².an',note); emit(p2,B,'cep_aux_dist',aux,'cep-aux',0.9,'kWhEP/m².an',note); emit(p2,B,'cep_lighting',ecl,'cep-eclairage',0.93,'kWhEP/m².an',note);
         emit(p2,B,'cooling',fr>0?'Climatisation active':'Aucun','refroidissement',0.85);
         const vect=out.find(o=>o.field==='heating_vector_after')?.value; const elec=(ve||0)+(aux||0)+(ecl||0)+(fr||0); const r2=n=>Math.round(n*100)/100;
-        if(vect==='Électricité') emit(p2,B,'cep_electricity',r2(elec+ch+ecs),'cep-electricite',0.88,'kWhEP/m².an',note);
+        // v3.14.1 — édition « Résultats principaux » : énergies du bâtiment, ECS comptée avec sa propre énergie (cadre standardisé).
+        const cb=canonical(B), hv=pr?(out.find(o=>o.field==='heating_vector_after'&&o.building===cb)?.value||vect):null, ev=pr?(out.find(o=>o.field==='ecs_vector_after'&&o.building===cb)?.value||hv):null;
+        const FE={'Électricité':'cep_electricity','Gaz':'cep_gas','Réseau de chaleur urbain':'cep_district','Bois / biomasse':'cep_biomass'};
+        if(pr&&hv&&FE[hv]&&FE[ev]){ const sum={'Électricité':elec}; sum[hv]=(sum[hv]||0)+(ch||0); sum[ev]=(sum[ev]||0)+(ecs||0);
+          for(const [k,v] of Object.entries(sum)) emit(p2,B,FE[k],r2(v),k==='Électricité'?'cep-electricite':'cep-energie',0.88,'kWhEP/m².an',{provenanceNote:`Postes du projet par énergie : chauffage ${hv.toLowerCase()}, ECS ${ev.toLowerCase()}, ventilateurs / auxiliaires / éclairage / refroidissement électriques.`}); }
+        else if(pr){}
+        else if(vect==='Électricité') emit(p2,B,'cep_electricity',r2(elec+ch+ecs),'cep-electricite',0.88,'kWhEP/m².an',note);
         else if(vect){ emit(p2,B,'cep_electricity',r2(elec),'cep-electricite',0.88,'kWhEP/m².an',{provenanceNote:'Ventilateurs + auxiliaires + éclairage + refroidissement (électriques).'}); const f={'Gaz':'cep_gas','Réseau de chaleur urbain':'cep_district','Bois / biomasse':'cep_biomass'}[vect]; if(f) emit(p2,B,f,r2(ch+ecs),'cep-energie',0.88,'kWhEP/m².an',{provenanceNote:`Chauffage + ECS (${vect.toLowerCase()}).`}); } } } }
     // Tic : « Ticinitial Ticprojet Ticref » puis « <groupe> - 25.85 31.70 ».
     { const i=L.findIndex((x,k)=>k>=s.i&&k<s.end+60&&/Ticinitial.*Ticprojet.*Ticref/i.test(x.t)); const g=i>=0?L.slice(i+1,i+6).map(x=>({x,m:x.t.match(/(?:-|\d+(?:\.\d+)?)\s+(\d{2}(?:\.\d+)?)\s+(\d{2}(?:\.\d+)?)$/)})).filter(z=>z.m):[];

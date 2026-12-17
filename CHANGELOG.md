@@ -1,3 +1,9 @@
+# v3.14.1 — Clima-Win : édition « Résultats principaux Th-C-E ex »
+
+- Certaines études RT existant Clima-Win 4.8 (plusieurs bâtiments dans un même dossier) n'étaient pas reconnues : titre « Résultats principaux Th-C-E ex » au lieu de « Résultats du Th-C-E Ex », pas de chapitre « N. Bâtiment - RT pour l'existant », bibliothèque « Mur : … » avec espace avant les deux-points. Le document passait par la lecture générique des notices (chauffage « biomasse », ECS « gaz » erronés, aucun résultat).
+- Lecture désormais : bâtiments pris sur les pages de résultats (« BÂTIMENT N°42 - PROJET ») ; par bâtiment Cep initial / projet / réf, Ubat, Tic, postes de consommation, CO2 ; parois principales, baies, nombre de logements, ECS et générateurs du projet pris dans le cadre standardisé du bâtiment (paroi la plus étendue de chaque type), isolant et structure retrouvés dans la bibliothèque commune ; répartition gaz / électricité avec l'énergie propre de l'ECS.
+- Éditions déjà reconnues inchangées (mêmes résultats sur les tests ClimaWin existants).
+
 # v3.14.0 — Regroupement des bâtiments écrits différemment
 
 - Même nom écrit autrement selon le document (espaces, parenthèses, « * », « & » perdus : « Bâtiment 21 T4 ALOT 3 » = « Bâtiment 2 (1*T4 A) LOT 3 ») : regroupé automatiquement si les lettres et chiffres sont strictement identiques (au moins 6).
