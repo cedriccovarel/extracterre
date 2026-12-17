@@ -1,3 +1,8 @@
+## v3.14.2 — OCR des contrôles de saisie
+- `test_v3_14_2.mjs` (4 vérifications) : rubrique numérotée avec valeur → pas d'OCR ; sans valeur → OCR ; tableau SHAB cassé → OCR (inchangé).
+- Étude réelle (non versée) lue avec le lecteur de l'appli : 224 → 0 page envoyée à l'OCR. PDF fictif sans texte avec moteur OCR « vide » : bloqué avant, terminé après.
+- Suite complète et tests à version figée : mêmes résultats qu'en v3.14.1.
+
 ## v3.14.1 — Clima-Win « Résultats principaux »
 - `test_v3_14_1.mjs` (22 vérifications, document fictif à deux bâtiments) : détection, bâtiments, résultats par bâtiment, parois / baies / ECS / générateur du cadre standardisé, répartition des énergies, édition classique inchangée.
 - Tests à version figée relancés sans la ligne de version, avant / après : résultats identiques (dont v2.3.11, v2.3.18, v2.3.20, v2.3.21, v2.4.0 ClimaWin). Vérifié aussi sur une étude réelle (non versée au dépôt).

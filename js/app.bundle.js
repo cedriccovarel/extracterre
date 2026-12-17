@@ -1,9 +1,9 @@
-/* ExtracTerre bundled runtime v3.14.1 - compatible file:// and GitHub Pages */
+/* ExtracTerre bundled runtime v3.14.2 - compatible file:// and GitHub Pages */
 (function(){
 'use strict';
 
 /* ---- config.js ---- */
-const APP_VERSION='3.14.1';
+const APP_VERSION='3.14.2';
 const MIN_RETAINED_CONFIDENCE = 0.90;
 const MIN_REVIEW_CONFIDENCE = 0.65;
 const ANALYSIS_MODES = Object.freeze({
@@ -5840,7 +5840,10 @@ function criticalTableNeedsOcr(text=''){
   if(/surface\s+utile\s+(?:su|surt)|surf\.?\s*hab\.?\s*shab|shab\s+ou\s+surt|s\s*ref\s*\/\s*usage\s+principal|surface\s+habitable(?:\s+du\s+batiment)?|surface\s+du\s+batiment/.test(low)){
     const zoneRows=lines.filter(l=>/^zone\b/i.test(l)&&countNumericTokens(l)>=2).length;
     const explicitRows=lines.filter(l=>/(?:\bshab\s+ou\s+surt\b|\bshab\s*\/\s*su\b|\bs\s*ref\s*\/\s*usage\s+principal\b|^\s*s\s*ref\s*:|^\s*surface\s+(?:habitable|du\s+batiment)\b)/i.test(l)&&countNumericTokens(l)>=1).length;
-    if(zoneRows===0&&explicitRows===0) return true;
+    // v3.14.2 — rubrique numérotée d'un contrôle de saisie (Clima-Win, local par local : « 37 Surface habitable 20.18 m² ») :
+    // la valeur est dans la couche texte. Sans cela, 224 pages propres d'une étude partaient à l'OCR (file bloquée).
+    const numberedRows=lines.filter(l=>/^\s*\d{1,3}\s+surface\s+habitable\b.*?\d+(?:[.,]\d+)?\s*m[²2]/i.test(l)).length;
+    if(zoneRows===0&&explicitRows===0&&numberedRows===0) return true;
   }
   // Cep détaillé : titre détecté mais aucune ligne bâtiment suffisamment structurée.
   if(/resultats?\s+detaille?s?\s+des\s+consommations\s+annuelles|consommations\s+annuelles\s+par\s+poste/.test(low)){
@@ -6019,6 +6022,9 @@ async function readPdf(file, onProgress=()=>{}, options={}) {
       // v2.3.8 — segmentation « colonne de blocs de tailles variables » (PSM 4) : conserve les lignes de tableaux
       // (Bbio, Cep, DH…) que la segmentation automatique ou par bloc uniforme laisse de côté.
       if(worker&&typeof worker.setParameters==='function') try{ await worker.setParameters({tessedit_pageseg_mode:'4',preserve_interword_spaces:'1'}); }catch{}
+      // v3.14.2 — moteur non créé sans erreur : on n'essaie plus à chaque page (la place OCR était redemandée alors
+      // qu'elle était déjà tenue → attente sans fin avec une seule place).
+      if(!worker) throw new Error('moteur OCR non créé');
     }catch(err){ workerInitError=err; if(releaseOcrSlot){ releaseOcrSlot(); releaseOcrSlot=null; } }
     return worker;
   };

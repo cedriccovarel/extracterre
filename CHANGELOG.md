@@ -1,3 +1,8 @@
+# v3.14.2 — OCR : fin du blocage « attente OCR » sur les longues études Clima-Win
+
+- Les pages « Contrôle de la saisie » local par local (« 37 Surface habitable 20.18 m² ») passaient pour un tableau de surfaces illisible : chaque page partait à l'OCR. Sur l'étude Seringas 42-44 (569 pages), 224 pages propres étaient OCRisées une à une sur l'unique place OCR (mode Équilibré) : plus d'une demi-heure, les autres documents restant « en attente d'OCR ». La rubrique numérotée avec sa valeur compte désormais comme lue : 0 page OCRisée sur ce document.
+- Moteur OCR non créé sans erreur : la lecture redemandait à chaque page la place OCR qu'elle tenait déjà et attendait sans fin. Elle continue maintenant sans OCR (avertissement).
+
 # v3.14.1 — Clima-Win : édition « Résultats principaux Th-C-E ex »
 
 - Certaines études RT existant Clima-Win 4.8 (plusieurs bâtiments dans un même dossier) n'étaient pas reconnues : titre « Résultats principaux Th-C-E ex » au lieu de « Résultats du Th-C-E Ex », pas de chapitre « N. Bâtiment - RT pour l'existant », bibliothèque « Mur : … » avec espace avant les deux-points. Le document passait par la lecture générique des notices (chauffage « biomasse », ECS « gaz » erronés, aucun résultat).
