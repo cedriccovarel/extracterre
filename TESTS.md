@@ -1,3 +1,7 @@
+## v3.14.3 — défilement de la fenêtre des écarts Salesforce
+- Chrome sans affichage, fenêtre fictive de 80 écarts à 1280×700 : avant, pas de défilement et dernière ligne invisible ; après, défilement et dernière ligne visible.
+- Suite complète : mêmes résultats qu'en v3.14.2.
+
 ## v3.14.2 — OCR des contrôles de saisie
 - `test_v3_14_2.mjs` (4 vérifications) : rubrique numérotée avec valeur → pas d'OCR ; sans valeur → OCR ; tableau SHAB cassé → OCR (inchangé).
 - Étude réelle (non versée) lue avec le lecteur de l'appli : 224 → 0 page envoyée à l'OCR. PDF fictif sans texte avec moteur OCR « vide » : bloqué avant, terminé après.

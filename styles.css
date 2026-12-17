@@ -1561,6 +1561,10 @@ td.sf-diff{position:relative}td.sf-diff::after{content:"";position:absolute;top:
 button.sfs-chip{cursor:pointer;border:1px solid #c98a1a;background:#fff6e5;color:#7a4b00;font:inherit}
 button.sfs-chip:hover{background:#ffeccb}
 .sfs-dialog{width:min(980px,96vw)}
+/* v3.14.3 — fenêtre des écarts : en-tête et boutons fixes, la liste défile (avant : coupée par overflow:hidden, sans défilement). */
+.sfs-dialog .search-integrate-shell{max-height:calc(100vh - 28px);max-height:calc(100dvh - 28px);box-sizing:border-box;display:flex;flex-direction:column}
+.sfs-dialog .table-scroll{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
+.sfs-dialog .sfs-table thead th{position:sticky;top:0;background:#fff;z-index:1}
 .sfs-bulk{display:flex;gap:8px;margin:0 0 10px}
 .sfs-table{width:100%;border-collapse:collapse;font-size:.88rem}
 .sfs-table th,.sfs-table td{padding:8px 10px;border-bottom:1px solid var(--line,#dde4df);text-align:left;vertical-align:top}

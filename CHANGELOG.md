@@ -1,3 +1,7 @@
+# v3.14.3 — Fenêtre « Salesforce ↔ documents » : la liste défile
+
+- Avec beaucoup d'écarts, la fenêtre était coupée en bas sans défilement possible. La liste défile maintenant dans la fenêtre (titre, boutons « Tout sur … » et en-têtes de colonnes restent visibles) et garde sa position quand on choisit Salesforce / Document sur une ligne.
+
 # v3.14.2 — OCR : fin du blocage « attente OCR » sur les longues études Clima-Win
 
 - Les pages « Contrôle de la saisie » local par local (« 37 Surface habitable 20.18 m² ») passaient pour un tableau de surfaces illisible : chaque page partait à l'OCR. Sur l'étude Seringas 42-44 (569 pages), 224 pages propres étaient OCRisées une à une sur l'unique place OCR (mode Équilibré) : plus d'une demi-heure, les autres documents restant « en attente d'OCR ». La rubrique numérotée avec sa valeur compte désormais comme lue : 0 page OCRisée sur ce document.

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {APP_VERSION} from './js/config.js';
 import {shouldOcrPdfPage} from './js/readers.js';
 let n=0; const eq=(a,b,m)=>{ assert.deepEqual(a,b,m); n++; };
-eq(APP_VERSION,'3.14.2','version');
+eq(APP_VERSION,'3.14.3','version');
 const items=t=>t.split('\n').map(str=>({str}));
 const page=['Clima-Win 4.8 - licence : BE FICTIF','Controle de la saisie du local: Sejour - Logement 12','No Caracteristique Valeur','1 Type Local chauffe',
   '32 Systeme d\'emission Radiateurs','37 Surface habitable 20.18 m²','38 Volume 50.45 m³','40 Ombrage par les masques Non','41 Inertie Lourde'].join('\n');

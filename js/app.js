@@ -2710,14 +2710,16 @@ function setSfDocChoice(p,keys,choice){ p.sfDocChoice={...(p.sfDocChoice||{})}; 
 function openSfDocSwitch(){
   const p=activeProject(); if(!p) return; $('#sfSwitchDialog')?.remove();
   const dlg=document.createElement('dialog'); dlg.id='sfSwitchDialog'; dlg.className='search-integrate-dialog box-dialog sfs-dialog';
-  const draw=()=>{ const xs=sfSwitchItems(p);
+  // v3.14.3 — la liste défile dans la fenêtre ; sa position est gardée quand un choix redessine la fenêtre.
+  const draw=()=>{ const xs=sfSwitchItems(p); const keep=dlg.querySelector('.table-scroll')?.scrollTop||0;
     dlg.innerHTML=`<div class="search-integrate-shell"><div class="search-integrate-head"><div><span class="ux-eyebrow">Salesforce ↔ documents</span><h3>${xs.length} écart(s) entre Salesforce et les documents</h3><p>Salesforce reste retenu par défaut. Si les documents ont raison, choisissez « Documents » : la valeur lue est retenue pour cette cellule (tableaux, exports, session, TotalRecoll). Le choix est gardé pour l’opération.</p></div><button class="btn light" type="button" data-sfs="close">Fermer</button></div>
     ${xs.length?`<div class="sfs-bulk"><button type="button" class="btn light" data-sfs-all="sf">Tout sur Salesforce</button><button type="button" class="btn light" data-sfs-all="doc">Tout sur les documents</button></div>
     <div class="table-scroll"><table class="sfs-table"><thead><tr><th>Bâtiment</th><th>Donnée</th><th>☁ Salesforce</th><th>📄 Documents (ExtracTerre)</th><th>Valeur retenue</th></tr></thead><tbody>${xs.map(x=>`<tr class="${x.choice==='doc'?'on-doc':''}"><td>${escapeHtml(x.building)}</td><td>${escapeHtml(x.label)}</td><td class="v-sf">${escapeHtml(formatValue(x.sf))}</td><td class="v-doc">${escapeHtml(formatValue(x.doc))}<small>${escapeHtml([x.docFile,x.docPage?'p. '+x.docPage:''].filter(Boolean).join(' · '))}</small></td>
       <td><span class="sfs-seg" role="group" aria-label="Valeur retenue : ${escapeHtml(x.label)}, ${escapeHtml(x.building)}"><button type="button" data-sfs-key="${escapeHtml(x.key)}" data-v="sf" aria-pressed="${x.choice==='sf'}">Salesforce</button><button type="button" data-sfs-key="${escapeHtml(x.key)}" data-v="doc" aria-pressed="${x.choice==='doc'}">Documents</button></span>${x.choice==='sf'?' <small class="sfs-def">défaut</small>':''}</td></tr>`).join('')}</tbody></table></div>`:'<p class="op-none">Aucun écart : les valeurs Salesforce et celles des documents concordent.</p>'}</div>`;
     dlg.querySelector('[data-sfs="close"]').onclick=()=>{ dlg.close(); dlg.remove(); };
     dlg.querySelectorAll('[data-sfs-key]').forEach(b=>b.onclick=()=>{ const x=xs.find(i=>i.key===b.dataset.sfsKey); if(!x||x.choice===b.dataset.v) return; setSfDocChoice(p,[x.key],b.dataset.v); draw(); });
-    dlg.querySelectorAll('[data-sfs-all]').forEach(b=>b.onclick=()=>{ const v=b.dataset.sfsAll, ks=xs.filter(x=>x.choice!==v).map(x=>x.key); if(ks.length){ setSfDocChoice(p,ks,v); draw(); } }); };
+    dlg.querySelectorAll('[data-sfs-all]').forEach(b=>b.onclick=()=>{ const v=b.dataset.sfsAll, ks=xs.filter(x=>x.choice!==v).map(x=>x.key); if(ks.length){ setSfDocChoice(p,ks,v); draw(); } });
+    const sc=dlg.querySelector('.table-scroll'); if(sc&&keep) sc.scrollTop=keep; };
   draw(); dlg.addEventListener('cancel',e=>{ e.preventDefault(); dlg.close(); dlg.remove(); }); document.body.append(dlg); dlg.showModal();
 }
 document.addEventListener('click',e=>{ if(e.target.closest?.('[data-sf-switch]')) openSfDocSwitch(); });
